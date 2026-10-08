@@ -69,7 +69,7 @@ Back up the config/data volume(s) above — that's the whole service state (stop
 
 ## With orca
 
-orca drives this plugin through the single generic `service.*` surface — no per-plugin tools:
+orca drives this plugin through the generic `service.*` surface:
 
 ```sh
 orca service.deploy komga      # render + launch on any supported runtime
@@ -78,9 +78,41 @@ orca service.backup komga      # location-agnostic backup (tar; PBS on Proxmox)
 orca service.configure komga   # apply config via the upstream API
 ```
 
+plus library upkeep tools against a registered endpoint (`komga.create`, API
+key sent as `X-API-Key`, held in the secrets domain as `komga.<name>.api_key`):
+
+```sh
+orca komga.library.audit --name komga                        # read-only: numbering, duplicates, gaps
+orca komga.books.renumber --name komga --all                 # dry run: planned number fixes
+orca komga.books.renumber --name komga --series-id <id> --execute
+orca komga.books.dedupe --name komga --all --purge-generic   # dry run: keep/delete per number
+orca komga.books.dedupe --name komga --all --purge-generic --books <ids> --execute
+orca komga.library.scan --name komga --library-id <id> --deep --execute
+```
+
+Komga numbers books by sort order, not by the number in the filename, so a
+series with gaps reads out of order. `renumber` writes the filename's issue
+number to `number`/`numberSort` with both locks, which survive rescans. It
+skips locked numbers (unless `--force`), decimal (`605.1`) and suffixed
+(`065.Deaths`) issues, volumes (`v07`), files with no number, and files that
+look like another series.
+
+`dedupe` keeps one file per series and issue number: one with a release tag
+over one without (Mylar tracks release names), then `(Digital)` over
+mobile/webrip, then cbz/cbr over pdf, then the larger. Volumes are only
+compared with volumes. `--purge-generic` also deletes every
+`<Series> (YYYY) Volume NN Issue NNN` file and lists, as `orphaned`, the
+issues left with no file for Mylar to re-acquire. `--execute` deletes only the
+`--books` ids from the dry run's `delete_book_ids` that are still planned,
+through Komga's `DELETE /api/v1/books/{id}/file`, then turns on
+`emptyTrashAfterScan` if needed and deep-scans each library touched.
+
+Without `--library-id`/`--series-id`, tools act on every library whose name
+contains "comic"; the filename rules are comic conventions.
+
 ## Layout
 
-- `src/` — the plugin (pure Rust): the `ServiceBackend` descriptor + `configure` / `status`.
+- `src/` — the plugin (pure Rust): the `ServiceBackend` descriptor + the `komga.` library tools.
 - `docs/` — standalone operator notes.
 - [CAPABILITIES.md](CAPABILITIES.md) — the service-backend contract checklist.
 - `assets/` — plugin icon.
