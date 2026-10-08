@@ -690,4 +690,31 @@ mod tests {
         assert!(books_need_execute("t", false, &[]).is_ok());
         assert!(books_need_execute("t", true, &strs(&["a"])).is_ok());
     }
+
+    /// The host reads gating from the manifest these constants feed: a
+    /// gated audit returns a plan instead of running, and a gated mutation
+    /// would hide this plugin's own dry run behind a generic one.
+    #[test]
+    fn library_tools_are_not_host_execute_gated() {
+        const OWN: [&str; 4] = [
+            "komga.library.audit",
+            "komga.books.renumber",
+            "komga.books.dedupe",
+            "komga.library.scan",
+        ];
+        let gated: Vec<&str> = plugin_toolkit::dispatch::execute_gated_names()
+            .into_iter()
+            .filter(|n| OWN.contains(n))
+            .collect();
+        assert!(gated.is_empty(), "{gated:?}");
+        let role = |n| plugin_toolkit::dispatch::required_role(n);
+        assert_eq!(role("komga.library.audit"), Some("read"));
+        for n in [
+            "komga.books.renumber",
+            "komga.books.dedupe",
+            "komga.library.scan",
+        ] {
+            assert_eq!(role(n), Some("admin"), "{n}");
+        }
+    }
 }
