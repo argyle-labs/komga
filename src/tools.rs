@@ -317,9 +317,7 @@ async fn komga_books_dedupe(args: DedupeArgs, ctx: &ToolCtx) -> Result<DedupeRep
     const TOOL: &str = "komga.books.dedupe";
     execute::require_admin(TOOL, ctx)?;
     require_scope(TOOL, &args.library_id, &args.series_id, args.all)?;
-    if !args.execute && !args.books.is_empty() {
-        bail!("{TOOL}: `books` only applies with execute; nothing was deleted");
-    }
+    books_need_execute(TOOL, args.execute, &args.books)?;
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
     let groups = audit::dedupe_plan(&data, args.purge_generic);
@@ -346,6 +344,13 @@ async fn komga_books_dedupe(args: DedupeArgs, ctx: &ToolCtx) -> Result<DedupeRep
         dropped: applied.dropped,
         failed: applied.failed,
     })
+}
+
+fn books_need_execute(tool: &str, execute: bool, books: &[String]) -> Result<()> {
+    if !execute && !books.is_empty() {
+        bail!("{tool}: `books` only applies with execute; nothing was deleted");
+    }
+    Ok(())
 }
 
 /// The Komga writes `books.dedupe` makes, so the apply step is testable.
@@ -673,5 +678,16 @@ mod tests {
         assert!(is_comics(&library(" comic ", true)));
         assert!(!is_comics(&library("Comics & Manga", true)));
         assert!(!is_comics(&library("manga", true)));
+    }
+
+    #[test]
+    fn books_without_execute_is_refused() {
+        let err = books_need_execute("t", false, &strs(&["a"])).unwrap_err();
+        assert!(
+            err.to_string().contains("only applies with execute"),
+            "{err}"
+        );
+        assert!(books_need_execute("t", false, &[]).is_ok());
+        assert!(books_need_execute("t", true, &strs(&["a"])).is_ok());
     }
 }
