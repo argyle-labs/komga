@@ -8,17 +8,27 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Issue,
-    /// A collected edition (`v07`, `Vol 2`, `volume.1`), numbered apart from issues.
+    /// A collected edition (`v07`, `Vol 2`, `Book 1`, `TPB`, `Omnibus`, …),
+    /// numbered apart from issues.
     Volume,
 }
 
-/// A number that is real but must not be written back as a plain issue number.
+/// A number that is real but must not be written back as a plain issue
+/// number, nor used to pair the file with another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
     /// `605.1`: a point issue.
     Decimal,
-    /// `065.Deaths`: a number glued to a title suffix.
+    /// `065.Deaths`, `#1.MU`: a number glued to a suffix.
     Suffixed,
+    /// `#10 … 001`: a `#N` with another number after it.
+    Ambiguous,
+    /// A facsimile reprint of an older issue.
+    Facsimile,
+    /// An annual filed in a series that is not itself the annual.
+    Annual,
+    /// The file's only number is also in the series name (`Spider-Man 2099`).
+    SeriesNumber,
 }
 
 impl Edge {
@@ -26,7 +36,17 @@ impl Edge {
         match self {
             Edge::Decimal => "decimal",
             Edge::Suffixed => "suffixed",
+            Edge::Ambiguous => "ambiguous",
+            Edge::Facsimile => "facsimile",
+            Edge::Annual => "annual",
+            Edge::SeriesNumber => "series_number",
         }
+    }
+
+    /// Decimal and suffixed numbers still identify one issue, so two files
+    /// carrying the same one are duplicates; the rest are guesses.
+    pub fn pairs(self) -> bool {
+        matches!(self, Edge::Decimal | Edge::Suffixed)
     }
 }
 
@@ -39,6 +59,10 @@ pub struct Parsed {
     pub edge: Option<Edge>,
     /// The name text before the number, for series-mismatch checks.
     pub prefix: String,
+    /// Taken as the last standalone number, and it was the only one.
+    pub sole_number: bool,
+    /// Char offset of the number, to pick the rightmost of two readings.
+    pos: usize,
 }
 
 /// A filename with its bracketed tags split off.
@@ -49,20 +73,54 @@ pub struct FileName {
     pub tags: Vec<String>,
     /// Lowercased extension without the dot.
     pub ext: String,
+    /// The name says `Annual`.
+    pub annual: bool,
 }
+
+/// Words marking a collected edition rather than a single issue.
+const COLLECTED_WORDS: [&str; 5] = ["tpb", "hc", "omnibus", "deluxe", "compendium"];
 
 pub fn parse(file: &str) -> FileName {
     let (stem, ext) = split_ext(file);
     let (body, tags) = strip_groups(&stem.replace('_', " "));
     let chars: Vec<char> = body.chars().collect();
-    let parsed = explicit_issue(&chars)
-        .or_else(|| trailing_number(&chars))
-        .or_else(|| glued_volume(&chars))
+    let words: Vec<String> = body
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    let tag_words: Vec<String> = tags
+        .iter()
+        .flat_map(|t| {
+            t.to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let has = |w: &str| words.iter().chain(&tag_words).any(|x| x == w);
+
+    let mut parsed = explicit_issue(&chars)
+        .or_else(|| match (trailing_number(&chars), glued_volume(&chars)) {
+            (Some(t), Some(v)) => Some(if v.pos > t.pos { v } else { t }),
+            (t, v) => t.or(v),
+        })
         .or_else(|| suffixed(&chars));
+    if let Some(p) = parsed.as_mut() {
+        if COLLECTED_WORDS.iter().any(|w| has(w)) {
+            p.kind = Kind::Volume;
+        }
+        if has("facsimile") && p.edge.is_none() {
+            p.edge = Some(Edge::Facsimile);
+        }
+    }
     FileName {
         parsed,
         tags,
         ext: ext.to_ascii_lowercase(),
+        annual: words.iter().any(|w| w == "annual"),
     }
 }
 
@@ -123,6 +181,18 @@ fn read_number(chars: &[char], i: usize) -> Option<(usize, bool)> {
     Some((j, false))
 }
 
+/// `.Word` right after a number: the end of the word.
+fn suffix_word(chars: &[char], end: usize) -> Option<usize> {
+    if end + 1 < chars.len() && chars[end] == '.' && chars[end + 1].is_alphabetic() {
+        let mut k = end + 1;
+        while k < chars.len() && chars[k].is_alphabetic() {
+            k += 1;
+        }
+        return Some(k);
+    }
+    None
+}
+
 fn text(chars: &[char]) -> String {
     chars.iter().collect::<String>().trim().to_string()
 }
@@ -142,13 +212,17 @@ fn number_at(
         label: canonical(number),
         edge: fraction.then_some(Edge::Decimal),
         prefix: text(&chars[..prefix_end]),
+        sole_number: false,
+        pos: start,
     })
 }
 
-/// `Issue 008` / `#8`: an explicit marker wins over any other number.
+/// `Issue 008` / `#8`. `Issue N` always wins; `#N` is flagged when another
+/// number follows it, since either could be the issue.
 fn explicit_issue(chars: &[char]) -> Option<Parsed> {
     for i in 0..chars.len() {
-        let after = if chars[i] == '#' {
+        let hash = chars[i] == '#';
+        let after = if hash {
             i + 1
         } else if starts_with_ci(chars, i, "issue") && (i == 0 || !word_char(chars[i - 1])) {
             i + 5
@@ -159,17 +233,26 @@ fn explicit_issue(chars: &[char]) -> Option<Parsed> {
         while j < chars.len() && chars[j].is_whitespace() {
             j += 1;
         }
-        if let Some((end, fraction)) = read_number(chars, j) {
-            return number_at(chars, j, end, fraction, Kind::Issue, i);
+        let Some((end, fraction)) = read_number(chars, j) else {
+            continue;
+        };
+        let mut p = number_at(chars, j, end, fraction, Kind::Issue, i)?;
+        if let (false, Some(k)) = (fraction, suffix_word(chars, end)) {
+            let word: String = chars[end + 1..k].iter().collect();
+            p.label = format!("{}.{word}", p.label);
+            p.edge = Some(Edge::Suffixed);
+        } else if hash && standalone(chars).iter().any(|&(s, _, _)| s > end) {
+            p.edge = Some(Edge::Ambiguous);
         }
+        return Some(p);
     }
     None
 }
 
-/// The last standalone number: not touching a word character or a dot on
-/// either side. Preceded by `v`/`vol`/`volume`, it is a volume.
-fn trailing_number(chars: &[char]) -> Option<Parsed> {
-    let mut last = None;
+/// Every number not touching a word character or a dot on either side:
+/// `(start, end, has_fraction)`. A leading `-` belongs to the number.
+fn standalone(chars: &[char]) -> Vec<(usize, usize, bool)> {
+    let mut out = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let digit_at = if chars[i] == '-' { i + 1 } else { i };
@@ -179,7 +262,7 @@ fn trailing_number(chars: &[char]) -> Option<Parsed> {
                 let free_after =
                     end == chars.len() || !(word_char(chars[end]) || chars[end] == '.');
                 if free_after {
-                    last = Some((i, end, fraction));
+                    out.push((i, end, fraction));
                     i = end;
                     continue;
                 }
@@ -187,18 +270,38 @@ fn trailing_number(chars: &[char]) -> Option<Parsed> {
         }
         i += 1;
     }
-    let (start, end, fraction) = last?;
-    match volume_keyword_before(chars, start) {
-        Some(kw) => number_at(chars, start, end, fraction, Kind::Volume, kw),
-        None => number_at(chars, start, end, fraction, Kind::Issue, start),
-    }
+    out
 }
 
-const VOLUME_WORDS: [&str; 3] = ["volume", "vol", "v"];
+/// Standalone numbers in a name, ignoring bracketed groups such as `(2015)`.
+pub fn name_numbers(name: &str) -> Vec<f64> {
+    let (body, _) = strip_groups(name);
+    let chars: Vec<char> = body.chars().collect();
+    standalone(&chars)
+        .into_iter()
+        .filter_map(|(s, e, _)| text(&chars[s..e]).parse().ok())
+        .collect()
+}
 
-/// Start of a `v`/`vol`/`volume` word ending right before `at` (spaces and
-/// dots between allowed).
-fn volume_keyword_before(chars: &[char], at: usize) -> Option<usize> {
+/// The last standalone number, or the one before `of N`. Preceded by a
+/// volume word, it is a volume.
+fn trailing_number(chars: &[char]) -> Option<Parsed> {
+    let nums = standalone(chars);
+    let mut pick = nums.len().checked_sub(1)?;
+    if pick > 0 && word_before(chars, nums[pick].0).as_deref() == Some("of") {
+        pick -= 1;
+    }
+    let (start, end, fraction) = nums[pick];
+    let mut p = match volume_keyword_before(chars, start) {
+        Some(kw) => number_at(chars, start, end, fraction, Kind::Volume, kw),
+        None => number_at(chars, start, end, fraction, Kind::Issue, start),
+    }?;
+    p.sole_number = nums.len() == 1;
+    Some(p)
+}
+
+/// The lowercased word ending right before `at`, skipping spaces and dots.
+fn word_before(chars: &[char], at: usize) -> Option<String> {
     let mut end = at;
     while end > 0 && (chars[end - 1].is_whitespace() || chars[end - 1] == '.') {
         end -= 1;
@@ -207,11 +310,26 @@ fn volume_keyword_before(chars: &[char], at: usize) -> Option<usize> {
     while start > 0 && chars[start - 1].is_alphabetic() {
         start -= 1;
     }
-    let word: String = chars[start..end].iter().collect::<String>().to_lowercase();
-    VOLUME_WORDS.contains(&word.as_str()).then_some(start)
+    (start < end).then(|| chars[start..end].iter().collect::<String>().to_lowercase())
 }
 
-/// `v07` / `vol.2` / `volume.1` with no standalone number anywhere.
+const VOLUME_WORDS: [&str; 4] = ["volume", "book", "vol", "v"];
+
+/// Start of a volume word ending right before `at` (spaces and dots between
+/// allowed).
+fn volume_keyword_before(chars: &[char], at: usize) -> Option<usize> {
+    let word = word_before(chars, at)?;
+    if !VOLUME_WORDS.contains(&word.as_str()) {
+        return None;
+    }
+    let mut end = at;
+    while end > 0 && (chars[end - 1].is_whitespace() || chars[end - 1] == '.') {
+        end -= 1;
+    }
+    Some(end - word.chars().count())
+}
+
+/// The last `v07` / `vol.2` / `volume.1` / `book 3`.
 fn glued_volume(chars: &[char]) -> Option<Parsed> {
     let mut found = None;
     for i in 0..chars.len() {
@@ -247,20 +365,12 @@ fn suffixed(chars: &[char]) -> Option<Parsed> {
         let Some((end, false)) = read_number(chars, i) else {
             continue;
         };
-        if end + 1 < chars.len() && chars[end] == '.' && chars[end + 1].is_alphabetic() {
-            let mut k = end + 1;
-            while k < chars.len() && chars[k].is_alphabetic() {
-                k += 1;
-            }
-            let number: f64 = text(&chars[i..end]).parse().ok()?;
+        if let Some(k) = suffix_word(chars, end) {
+            let mut p = number_at(chars, i, end, false, Kind::Issue, i)?;
             let word: String = chars[end + 1..k].iter().collect();
-            found = Some(Parsed {
-                kind: Kind::Issue,
-                number,
-                label: format!("{}.{word}", canonical(number)),
-                edge: Some(Edge::Suffixed),
-                prefix: text(&chars[..i]),
-            });
+            p.label = format!("{}.{word}", p.label);
+            p.edge = Some(Edge::Suffixed);
+            found = Some(p);
         }
     }
     found
@@ -284,21 +394,46 @@ pub fn canonical(n: f64) -> String {
     }
 }
 
-/// A tag that names a release (scanner/group/source), as opposed to a bare year.
+/// Words that mark a variant, printing, or rip rather than the release group.
+const NOT_GROUP_WORDS: [&str; 7] = [
+    "variant", "cover", "print", "sized", "c2c", "mobile", "webrip",
+];
+
+/// `(Digital)` or a scanner/group tag shaped `<who>-<Group>` (`Shan-Empire`,
+/// `Son of Ultron-Empire`, `Digital-Empire`). Years, `(F)`, `(c2c)`,
+/// `(hybrid)`, `(Variant)`, `(2 covers)`, `(of 04)` are not.
 pub fn is_release_tag(tag: &str) -> bool {
     let t = tag.trim();
-    !t.is_empty() && !(t.len() == 4 && t.chars().all(|c| c.is_ascii_digit()))
+    let lower = t.to_lowercase();
+    if lower == "digital" {
+        return true;
+    }
+    if NOT_GROUP_WORDS.iter().any(|w| lower.contains(w)) {
+        return false;
+    }
+    match t.rsplit_once('-') {
+        Some((who, group)) => {
+            !who.trim().is_empty()
+                && !group.is_empty()
+                && group.chars().all(|c| c.is_ascii_alphanumeric())
+        }
+        None => false,
+    }
+}
+
+/// A mobile or webrip source.
+pub fn is_mobile(tags: &[String]) -> bool {
+    tags.iter().any(|t| {
+        let l = t.to_lowercase();
+        l.contains("mobile") || l.contains("webrip") || l.contains("web-rip")
+    })
 }
 
 /// Source quality from tags: 2 = `(Digital)`, 1 = untagged, 0 = mobile/webrip.
 pub fn digital_tier(tags: &[String]) -> u8 {
-    let lower: Vec<String> = tags.iter().map(|t| t.to_lowercase()).collect();
-    if lower
-        .iter()
-        .any(|t| t.contains("mobile") || t.contains("webrip") || t.contains("web-rip"))
-    {
+    if is_mobile(tags) {
         0
-    } else if lower.iter().any(|t| t.contains("digital")) {
+    } else if tags.iter().any(|t| t.to_lowercase().contains("digital")) {
         2
     } else {
         1
@@ -384,6 +519,26 @@ pub fn normalize(name: &str) -> String {
         k += 1;
     }
     out.join(" ")
+}
+
+/// [`normalize`] without a leading `the`, for comparing two filenames'
+/// series parts.
+pub fn prefix_key(prefix: &str) -> String {
+    let n = normalize(prefix);
+    match n.strip_prefix("the ") {
+        Some(rest) => rest.to_string(),
+        None => n,
+    }
+}
+
+/// Two filename series parts name the same comic: equal keys, or equal but
+/// for one leading word on one side (`bb-green.lantern…`).
+pub fn same_comic(a: &str, b: &str) -> bool {
+    if a == b {
+        return true;
+    }
+    let (long, short) = if a.len() > b.len() { (a, b) } else { (b, a) };
+    !short.is_empty() && long.split_once(' ').is_some_and(|(_, rest)| rest == short)
 }
 
 /// `difflib.SequenceMatcher(None, a, b).ratio()` without autojunk (names are
@@ -603,5 +758,129 @@ mod tests {
     fn split_year_peels_a_trailing_year() {
         assert_eq!(split_year("Saga (2012)"), ("Saga".to_string(), Some(2012)));
         assert_eq!(split_year("Brit"), ("Brit".to_string(), None));
+    }
+
+    #[test]
+    fn hash_with_a_later_number_is_ambiguous_and_facsimile_is_an_edge() {
+        let x = p("Marvel Super Heroes Secret Wars #10 Facsimile Edition 001 (1985) (c2c) (digital) (Marika-Empire).cbz");
+        assert_eq!(x.number, 10.0);
+        assert_eq!(x.edge, Some(Edge::Ambiguous));
+        let x = p("Marvel Super Heroes Secret Wars #10 Facsimile Edition.cbz");
+        assert_eq!(x.edge, Some(Edge::Facsimile));
+        let x = p("Civil War 001 Facsimile Edition (2006 2025) (digital) (Marika-Empire).cbz");
+        assert_eq!((x.number, x.edge), (1.0, Some(Edge::Facsimile)));
+        let x = p("Batman #12 (2016).cbz");
+        assert_eq!(x.edge, None);
+    }
+
+    #[test]
+    fn hash_with_a_suffix_is_suffixed() {
+        let x = p("Spider-Gwen #1.MU (2015).cbz");
+        assert_eq!((x.number, x.label.as_str()), (1.0, "1.MU"));
+        assert_eq!(x.edge, Some(Edge::Suffixed));
+    }
+
+    #[test]
+    fn of_n_takes_the_number_before_it() {
+        assert_eq!(
+            p("Deadpools Secret Secret Wars 03 (of 04) (2015).cbr").number,
+            3.0
+        );
+        assert_eq!(p("Master of Kung Fu 02 of 04 (2015).cbr").number, 2.0);
+        assert_eq!(
+            p("Master of Kung Fu 02 of 04 (2015).cbr").prefix,
+            "Master of Kung Fu"
+        );
+    }
+
+    #[test]
+    fn collected_edition_words_make_a_volume() {
+        for f in [
+            "Saga TPB 2 (2013).cbz",
+            "Saga HC 1 (2014).cbz",
+            "Invincible Compendium 1 (2011).cbz",
+            "Saga Deluxe Edition 1 (2014).cbz",
+            "Invincible Omnibus 02 (2012).cbz",
+            "Saga Book 3 (2019).cbz",
+            "Lazarus Vol 04 TPB (2016) (Digital) (DR & Quinch-Empire).cbr",
+            "Saga 1 (2014) (TPB).cbz",
+        ] {
+            assert_eq!(p(f).kind, Kind::Volume, "{f}");
+        }
+    }
+
+    #[test]
+    fn annual_is_noted() {
+        assert!(parse("Invincible Annual 01 (2011).cbz").annual);
+        assert!(!parse("Invincible 001 (2003).cbz").annual);
+    }
+
+    #[test]
+    fn a_later_glued_volume_beats_a_series_name_number() {
+        let x = p("Spider-Man 2099 v01 - Out of Time (2014).cbz");
+        assert_eq!((x.kind, x.number), (Kind::Volume, 1.0));
+        let x = p("Batman v2 012 (2012).cbz");
+        assert_eq!((x.kind, x.number), (Kind::Issue, 12.0));
+    }
+
+    #[test]
+    fn sole_number_is_flagged_for_series_name_checks() {
+        assert!(p("Spider-Man 2099 (2014).cbz").sole_number);
+        assert!(!p("Secret Wars 2099 001 (2015).cbz").sole_number);
+        assert_eq!(p("1602 - Witch Hunter Angela 004 (2015).cbr").number, 4.0);
+        assert_eq!(name_numbers("Spider-Man 2099 (2014)"), vec![2099.0]);
+        assert_eq!(
+            name_numbers("1602 Witch Hunter Angela (2015)"),
+            vec![1602.0]
+        );
+    }
+
+    #[test]
+    fn loose_tags_are_not_release_tags() {
+        for t in [
+            "F",
+            "c2c",
+            "C2C REMIX",
+            "Variant",
+            "2nd Printing Variant Cover",
+            "hybrid",
+            "2006 2025",
+            "2 covers",
+            "of 04",
+            "Image",
+            "Zhang Chin Ant-Sized variant",
+            "digital-mobile",
+            "Digital-Infinite Comic",
+        ] {
+            assert!(!is_release_tag(t), "{t}");
+        }
+        for t in [
+            "Digital",
+            "digital",
+            "Shan-Empire",
+            "Son of Ultron-Empire",
+            "Digital-Empire",
+            "Archangel+Zone-Empire",
+            "DR & Quinch-Empire",
+            "Pyrate-DCP",
+        ] {
+            assert!(is_release_tag(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn same_comic_allows_the_and_one_leading_word() {
+        let k = |s: &str| prefix_key(s);
+        assert!(same_comic(
+            &k("The Amazing Spider-Man   Volume 06"),
+            &k("Amazing Spider-Man")
+        ));
+        assert!(same_comic(&k("All-Star Superman"), &k("All Star Superman")));
+        assert!(same_comic(
+            &k("bb-green.lantern.earth.one."),
+            &k("Green Lantern - Earth One")
+        ));
+        assert!(!same_comic(&k("Secret Wars Journal"), &k("Secret Wars")));
+        assert!(!same_comic(&k("Invincible"), &k("")));
     }
 }

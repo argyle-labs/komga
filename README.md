@@ -97,18 +97,32 @@ skips locked numbers (unless `--force`), decimal (`605.1`) and suffixed
 (`065.Deaths`) issues, volumes (`v07`), files with no number, and files that
 look like another series.
 
-`dedupe` keeps one file per series and issue number: one with a release tag
-over one without (Mylar tracks release names), then `(Digital)` over
-mobile/webrip, then cbz/cbr over pdf, then the larger. Volumes are only
-compared with volumes. `--purge-generic` also deletes every
-`<Series> (YYYY) Volume NN Issue NNN` file and lists, as `orphaned`, the
-issues left with no file for Mylar to re-acquire. `--execute` deletes only the
-`--books` ids from the dry run's `delete_book_ids` that are still planned,
-through Komga's `DELETE /api/v1/books/{id}/file`, then turns on
-`emptyTrashAfterScan` if needed and deep-scans each library touched.
+`dedupe` keeps one file per series and issue number: a full source over
+mobile/webrip, then one with a release tag (`(Digital)` or a scanner group such
+as `Shan-Empire`; Mylar tracks these names) over one without, then `(Digital)`,
+then cbz/cbr over pdf, then the larger. Files are paired only when their series
+parts agree (`The Amazing Spider-Man (2022) Volume 06 Issue 008` pairs with
+`Amazing Spider-Man 008`), and volumes only with volumes. Never paired:
+soft-deleted or unreadable books (reported by `audit` as `unavailable`),
+files that look like another series, and numbers that are a guess — `#10 …
+001`, facsimile editions, annuals filed in a non-annual series, or a number that
+is also in the series name (`Spider-Man 2099`). `TPB`, `HC`, `Omnibus`,
+`Deluxe`, `Compendium`, `Book N` and `vNN` mark collected editions.
 
-Without `--library-id`/`--series-id`, tools act on every library whose name
-contains "comic"; the filename rules are comic conventions.
+`--purge-generic` also deletes every `<Series> (YYYY) Volume NN Issue NNN` file
+and lists, as `orphaned`, the issues left with no file for Mylar to re-acquire.
+`--execute` deletes, through Komga's `DELETE /api/v1/books/{id}/file`, the
+`--books` ids from the dry run's `delete_book_ids` that are still in the plan
+when it runs. That is the only check: it does not confirm the rest of the plan
+is unchanged, so re-run the dry run right before executing. `--books` without
+`--execute` is refused. Each library that lost a file then gets
+`emptyTrashAfterScan` (if off) and a scan.
+
+Listings are read in one unpaged request and must match Komga's
+`totalElements` exactly, or the tool fails rather than plan on a partial list.
+
+Without `--library-id`/`--series-id`, tools act on the library named `comics`;
+the filename rules are comic conventions. Any other library needs its id.
 
 ## Layout
 

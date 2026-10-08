@@ -51,20 +51,43 @@ impl Entry<'_> {
         self.book.metadata.number_lock || self.book.metadata.number_sort_lock
     }
 
-    /// Parsed issue number that disagrees with Komga's sort number.
+    /// Parsed issue number that disagrees with Komga's number or sort number.
+    /// `045` and `45` agree.
     fn misnumbered(&self) -> bool {
         match &self.name.parsed {
             Some(p) if p.kind == Kind::Issue => {
-                (self.book.metadata.number_sort - p.number).abs() > 1e-6
+                let same = |n: f64| (n - p.number).abs() <= 1e-6;
+                !same(self.book.metadata.number_sort)
+                    || !self.book.metadata.number.trim().parse().is_ok_and(same)
             }
             _ => false,
         }
+    }
+
+    /// Safe to pair with another file of the same number.
+    fn pairable(&self) -> bool {
+        self.misfiled.is_none()
+            && self
+                .name
+                .parsed
+                .as_ref()
+                .is_some_and(|p| p.edge.is_none_or(Edge::pairs))
+    }
+
+    fn prefix_key(&self) -> String {
+        self.name
+            .parsed
+            .as_ref()
+            .map_or_else(String::new, |p| parse::prefix_key(&p.prefix))
     }
 }
 
 pub struct SeriesView<'a> {
     pub series: &'a Series,
+    /// Books Komga has on disk and has read.
     pub entries: Vec<Entry<'a>>,
+    /// Soft-deleted or unreadable books; never planned against.
+    pub unavailable: Vec<&'a Book>,
 }
 
 pub fn views<'a>(data: &'a LibraryData) -> Vec<SeriesView<'a>> {
@@ -74,20 +97,34 @@ pub fn views<'a>(data: &'a LibraryData) -> Vec<SeriesView<'a>> {
     }
     data.series
         .iter()
-        .map(|s| SeriesView {
-            series: s,
-            entries: by_series
+        .map(|s| {
+            let (ok, unavailable): (Vec<&Book>, Vec<&Book>) = by_series
                 .remove(s.id.as_str())
                 .unwrap_or_default()
                 .into_iter()
-                .map(|b| entry(s, b))
-                .collect(),
+                .partition(|b| b.available());
+            SeriesView {
+                series: s,
+                entries: ok.into_iter().map(|b| entry(s, b)).collect(),
+                unavailable,
+            }
         })
         .collect()
 }
 
 fn entry<'a>(series: &Series, book: &'a Book) -> Entry<'a> {
-    let name = parse::parse(book.file_name());
+    let mut name = parse::parse(book.file_name());
+    let series_numbers = parse::name_numbers(&series.name);
+    let annual_series = series.name.to_lowercase().contains("annual");
+    if let Some(p) = name.parsed.as_mut() {
+        if p.edge.is_none() {
+            if p.sole_number && series_numbers.contains(&p.number) {
+                p.edge = Some(Edge::SeriesNumber);
+            } else if name.annual && !annual_series {
+                p.edge = Some(Edge::Annual);
+            }
+        }
+    }
     let misfiled = name.parsed.as_ref().and_then(|p| {
         let prefix = parse::normalize(&p.prefix);
         let series = parse::normalize(&series.name);
@@ -109,11 +146,13 @@ impl SeriesView<'_> {
             .any(|e| matches!(&e.name.parsed, Some(p) if p.kind == Kind::Issue))
     }
 
-    /// Books grouped by number, keyed apart by kind so a `v07` never collides
-    /// with issue #7. Ordered issues first, then volumes, by number.
-    fn number_groups(&self) -> Vec<(Kind, String, Vec<&Entry<'_>>)> {
+    /// Pairable books that are the same comic and number, keyed apart by kind
+    /// so a `v07` never collides with issue #7. Within one number, files whose
+    /// series parts disagree form separate clusters. Ordered issues first,
+    /// then volumes, by number.
+    fn clusters(&self) -> Vec<(Kind, String, Vec<&Entry<'_>>)> {
         let mut groups: BTreeMap<(u8, String), Vec<&Entry<'_>>> = BTreeMap::new();
-        for e in &self.entries {
+        for e in self.entries.iter().filter(|e| e.pairable()) {
             if let Some(p) = &e.name.parsed {
                 let key = match p.kind {
                     Kind::Issue => (0, p.label.to_lowercase()),
@@ -122,21 +161,35 @@ impl SeriesView<'_> {
                 groups.entry(key).or_default().push(e);
             }
         }
-        let mut out: Vec<_> = groups
-            .into_iter()
-            .map(|((kind, label), v)| {
-                let n = v[0].name.parsed.as_ref().map_or(0.0, |p| p.number);
-                (kind, n, label, v)
-            })
-            .collect();
-        out.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        out.into_iter()
-            .map(|(k, _, l, v)| (if k == 0 { Kind::Issue } else { Kind::Volume }, l, v))
-            .collect()
+        let mut out = Vec::new();
+        for ((kind, label), es) in groups {
+            let n = es[0].name.parsed.as_ref().map_or(0.0, |p| p.number);
+            let mut clusters: Vec<(String, Vec<&Entry<'_>>)> = Vec::new();
+            for e in es {
+                let key = e.prefix_key();
+                match clusters
+                    .iter_mut()
+                    .find(|(k, _)| parse::same_comic(k, &key))
+                {
+                    Some((_, c)) => c.push(e),
+                    None => clusters.push((key, vec![e])),
+                }
+            }
+            let kind = if kind == 0 { Kind::Issue } else { Kind::Volume };
+            for (_, c) in clusters {
+                out.push((kind, n, label.clone(), c));
+            }
+        }
+        out.sort_by(|a, b| {
+            (a.0 == Kind::Volume)
+                .cmp(&(b.0 == Kind::Volume))
+                .then(a.1.total_cmp(&b.1))
+        });
+        out.into_iter().map(|(k, _, l, v)| (k, l, v)).collect()
     }
 
     fn duplicate_groups(&self) -> Vec<(String, Vec<&Entry<'_>>)> {
-        self.number_groups()
+        self.clusters()
             .into_iter()
             .filter(|(_, _, v)| v.len() > 1)
             .map(|(_, l, v)| (l, v))
@@ -197,7 +250,8 @@ pub struct Misnumbered {
     pub parsed_sort: f64,
     /// Komga's number or sort number is locked.
     pub locked: bool,
-    /// `decimal` / `suffixed`: real, but left for a human.
+    /// Set when the number is left for a human: `decimal`, `suffixed`,
+    /// `ambiguous`, `facsimile`, `annual`, `series_number`.
     pub edge: Option<String>,
 }
 
@@ -223,10 +277,22 @@ pub struct Misfiled {
 pub struct EdgeCase {
     pub book_id: String,
     pub file: String,
-    /// `decimal`, `suffixed`, `volume`, or `collected_edition` (a volume in a
-    /// series of single issues).
+    /// `volume`, `collected_edition` (a volume in a series of single issues),
+    /// or an issue edge: `decimal`, `suffixed`, `ambiguous`, `facsimile`,
+    /// `annual`, `series_number`.
     pub kind: String,
     pub parsed_number: String,
+}
+
+/// A book Komga lists but cannot serve: soft-deleted (file gone) or not
+/// `READY`. Left out of every plan.
+#[orca_struct]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Unavailable {
+    pub book_id: String,
+    pub file: String,
+    pub deleted: bool,
+    pub media_status: String,
 }
 
 #[orca_struct]
@@ -247,6 +313,7 @@ pub struct SeriesAudit {
     pub misfiled: Vec<Misfiled>,
     pub unparseable: Vec<FileRef>,
     pub edge_cases: Vec<EdgeCase>,
+    pub unavailable: Vec<Unavailable>,
     /// Issue numbers missing between #1 (or the first issue, when it is past
     /// #5) and the highest.
     pub gaps: Vec<IssueRange>,
@@ -259,6 +326,7 @@ impl SeriesAudit {
             && self.misfiled.is_empty()
             && self.unparseable.is_empty()
             && self.edge_cases.is_empty()
+            && self.unavailable.is_empty()
             && self.gaps.is_empty())
     }
 }
@@ -279,6 +347,7 @@ pub struct AuditSummary {
     pub unparseable_books: usize,
     pub edge_case_books: usize,
     pub collected_editions: usize,
+    pub unavailable_books: usize,
     pub series_with_gaps: usize,
     pub missing_issues: i64,
 }
@@ -297,6 +366,7 @@ impl AuditSummary {
         self.unparseable_books += o.unparseable_books;
         self.edge_case_books += o.edge_case_books;
         self.collected_editions += o.collected_editions;
+        self.unavailable_books += o.unavailable_books;
         self.series_with_gaps += o.series_with_gaps;
         self.missing_issues += o.missing_issues;
     }
@@ -360,6 +430,7 @@ fn audit_library(data: &LibraryData) -> LibraryAudit {
             .iter()
             .filter(|e| e.kind == "collected_edition")
             .count();
+        summary.unavailable_books += a.unavailable.len();
         summary.series_with_gaps += usize::from(!a.gaps.is_empty());
         summary.missing_issues += a.gaps.iter().map(|r| r.to - r.from + 1).sum::<i64>();
         if a.has_findings() {
@@ -379,7 +450,7 @@ fn audit_series(v: &SeriesView<'_>) -> SeriesAudit {
     let mut a = SeriesAudit {
         series_id: v.series.id.clone(),
         series_name: v.series.name.clone(),
-        books: v.entries.len(),
+        books: v.entries.len() + v.unavailable.len(),
         misnumbered: Vec::new(),
         duplicates: v
             .duplicate_groups()
@@ -392,6 +463,16 @@ fn audit_series(v: &SeriesView<'_>) -> SeriesAudit {
         misfiled: Vec::new(),
         unparseable: Vec::new(),
         edge_cases: Vec::new(),
+        unavailable: v
+            .unavailable
+            .iter()
+            .map(|b| Unavailable {
+                book_id: b.id.clone(),
+                file: b.file_name().to_string(),
+                deleted: b.deleted,
+                media_status: b.media_status().to_string(),
+            })
+            .collect(),
         gaps: v.gaps(),
     };
     for e in &v.entries {
@@ -473,7 +554,11 @@ fn renumber_skip(e: &Entry<'_>, force: bool) -> Option<Option<String>> {
     if let Some(edge) = p.edge {
         let why = match edge {
             Edge::Decimal => "decimal issue number",
-            Edge::Suffixed => "number carries a title suffix",
+            Edge::Suffixed => "number carries a suffix",
+            Edge::Ambiguous => "#N with another number after it",
+            Edge::Facsimile => "facsimile edition",
+            Edge::Annual => "annual filed in a non-annual series",
+            Edge::SeriesNumber => "the only number is part of the series name",
         };
         return Some(Some(format!("{why} ({})", p.label)));
     }
@@ -563,7 +648,9 @@ pub struct OrphanIssue {
 /// Ranking inputs, best first in each field.
 #[derive(Debug, Clone, PartialEq)]
 struct Rank {
-    /// Carries a scanner/group tag; Mylar tracks these names.
+    /// Not a mobile/webrip source.
+    full: bool,
+    /// Carries `(Digital)` or a scanner/group tag; Mylar tracks these names.
     release: bool,
     digital: u8,
     /// cbz/cbr rather than pdf or another container.
@@ -573,6 +660,7 @@ struct Rank {
 
 fn rank(e: &Entry<'_>) -> Rank {
     Rank {
+        full: !parse::is_mobile(&e.name.tags),
         release: e.name.tags.iter().any(|t| parse::is_release_tag(t)),
         digital: parse::digital_tier(&e.name.tags),
         archive: matches!(e.name.ext.as_str(), "cbz" | "cbr"),
@@ -583,8 +671,9 @@ fn rank(e: &Entry<'_>) -> Rank {
 /// `Less` when `a` should be kept over `b`.
 fn keep_order(a: &Entry<'_>, b: &Entry<'_>) -> Ordering {
     let (ra, rb) = (rank(a), rank(b));
-    rb.release
-        .cmp(&ra.release)
+    rb.full
+        .cmp(&ra.full)
+        .then(rb.release.cmp(&ra.release))
         .then(rb.digital.cmp(&ra.digital))
         .then(rb.archive.cmp(&ra.archive))
         .then(rb.size.cmp(&ra.size))
@@ -593,12 +682,14 @@ fn keep_order(a: &Entry<'_>, b: &Entry<'_>) -> Ordering {
 
 fn loss_reason(keep: &Entry<'_>, lose: &Entry<'_>) -> String {
     let (k, l) = (rank(keep), rank(lose));
-    if k.release != l.release {
+    if k.full != l.full {
+        "this one is a mobile/webrip source".into()
+    } else if k.release != l.release {
         "kept file carries a release tag (Mylar tracks it); this one has none".into()
     } else if k.digital != l.digital {
         let tier = |t: u8| match t {
             2 => "(Digital)",
-            1 => "untagged source",
+            1 => "not tagged (Digital)",
             _ => "mobile/webrip",
         };
         format!(
@@ -625,7 +716,7 @@ pub fn dedupe_plan(data: &[LibraryData], purge_generic: bool) -> Vec<DedupeGroup
     let mut out = Vec::new();
     for lib in data {
         for v in views(lib) {
-            for (kind, number, es) in v.number_groups() {
+            for (kind, number, es) in v.clusters() {
                 let purge = purge_generic && kind == Kind::Issue;
                 let (generic, mut rest): (Vec<&Entry<'_>>, Vec<&Entry<'_>>) = es
                     .into_iter()
@@ -698,6 +789,10 @@ mod tests {
                 number_lock: false,
                 number_sort_lock: false,
             },
+            deleted: false,
+            media: Some(crate::api::Media {
+                status: "READY".into(),
+            }),
         }
     }
 
@@ -936,24 +1031,255 @@ mod tests {
             .collect();
         assert_eq!(pairs, vec![("v1", "cbr1", "pdf1"), ("v2", "cbr2", "pdf2")]);
 
-        let (k, l) = (
-            parse_entry("A 001 (2010) (Digital).cbz", 1),
-            parse_entry("A 001 (2010) (Digital).pdf", 9),
+        let g = dedupe(
+            "A (2010)",
+            vec![
+                book("cbz", "S1", "A 001 (2010) (Digital).cbz", 1.0, 1),
+                book("pdf", "S1", "A 001 (2010) (Digital).pdf", 2.0, 9),
+            ],
         );
-        assert_eq!(keep_order(&k.0, &l.0), Ordering::Less);
-        assert!(loss_reason(&k.0, &l.0).contains("cbz"));
+        assert_eq!(g[0].keep.as_ref().unwrap().book_id, "cbz");
+        assert!(g[0].delete[0].reason.contains("cbz"));
     }
 
-    fn parse_entry(file: &str, size: i64) -> (Entry<'static>, ()) {
-        let b: &'static Book = Box::leak(Box::new(book("x", "S1", file, 1.0, size)));
-        (
-            Entry {
-                book: b,
-                name: parse::parse(file),
-                misfiled: None,
-            },
-            (),
-        )
+    #[test]
+    fn deleted_or_unready_books_never_keep_or_lose() {
+        let mut gone = book(
+            "cbr1",
+            "S1",
+            "Green Lantern - Earth One  v01 (2018) (digital) (Son of Ultron-Empire).cbr",
+            1.0,
+            200,
+        );
+        gone.deleted = true;
+        let mut broken = book(
+            "err",
+            "S1",
+            "Saga 001 (2012) (Digital) (Zone-Empire).cbr",
+            3.0,
+            1,
+        );
+        broken.media = Some(crate::api::Media {
+            status: "ERROR".into(),
+        });
+        let data = lib(
+            &[("S1", "Green Lantern Earth One (2018)")],
+            vec![
+                gone,
+                book(
+                    "pdf1",
+                    "S1",
+                    "bb-green.lantern.earth.one.volume.1.pdf",
+                    2.0,
+                    100,
+                ),
+                broken,
+                book("ok", "S1", "Saga 001 (2012).cbr", 4.0, 1),
+            ],
+        );
+        assert!(dedupe_plan(std::slice::from_ref(&data), true).is_empty());
+        let (planned, _) = renumber_plan(std::slice::from_ref(&data), false);
+        assert!(planned
+            .iter()
+            .all(|r| r.book_id != "cbr1" && r.book_id != "err"));
+        let r = audit("k", &[data]);
+        assert_eq!(r.summary.unavailable_books, 2);
+        let un = &r.libraries[0].series[0].unavailable;
+        assert_eq!(
+            (un[0].deleted, un[1].media_status.as_str()),
+            (true, "ERROR")
+        );
+    }
+
+    #[test]
+    fn misfiled_and_guessed_numbers_never_pair() {
+        let g = dedupe(
+            "Secret Wars (2015)",
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Secret Wars 001 (2015) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "Batman 001 (2016) (Digital) (Zone-Empire).cbr",
+                    2.0,
+                    1,
+                ),
+                book(
+                    "c",
+                    "S1",
+                    "Secret Wars Journal 001 (2015) (Digital) (Zone-Empire).cbr",
+                    3.0,
+                    1,
+                ),
+            ],
+        );
+        assert!(g.is_empty(), "{g:?}");
+
+        let g = dedupe(
+            "Marvel Super Heroes Secret Wars (1984)",
+            vec![
+                book("gen", "S1", "Marvel Super Heroes Secret Wars (1984) Volume 01 Issue 010.cbz", 1.0, 1),
+                book("fax", "S1", "Marvel Super Heroes Secret Wars #10 Facsimile Edition 001 (1985) (c2c) (digital) (Marika-Empire).cbz", 2.0, 1),
+            ],
+        );
+        assert!(g.is_empty(), "{g:?}");
+    }
+
+    #[test]
+    fn series_name_numbers_are_not_issue_numbers() {
+        let data = lib(
+            &[("S1", "Spider-Man 2099 (2014)")],
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Spider-Man 2099 (2014) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "Spider-Man 2099 (2014) (Digital) (Minutemen-X).cbr",
+                    2.0,
+                    1,
+                ),
+                book("c", "S1", "Spider-Man 2099 003 (2014).cbr", 2.0, 1),
+            ],
+        );
+        assert!(dedupe_plan(std::slice::from_ref(&data), false).is_empty());
+        let (planned, skipped) = renumber_plan(std::slice::from_ref(&data), false);
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].book_id, "c");
+        assert!(skipped
+            .iter()
+            .any(|s| s.book_id == "a" && s.reason.contains("series name")));
+    }
+
+    #[test]
+    fn tpb_annual_and_of_n_are_kept_apart() {
+        let data = lib(
+            &[("S1", "Invincible (2003)")],
+            vec![
+                book(
+                    "i1",
+                    "S1",
+                    "Invincible 001 (2003) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "tpb",
+                    "S1",
+                    "Invincible TPB 1 (2003) (Digital) (Zone-Empire).cbr",
+                    2.0,
+                    1,
+                ),
+                book(
+                    "ann",
+                    "S1",
+                    "Invincible Annual 01 (2011) (Digital) (Zone-Empire).cbr",
+                    3.0,
+                    1,
+                ),
+                book("i2", "S1", "Invincible 02 (of 04) (2003).cbr", 4.0, 1),
+                book(
+                    "i2b",
+                    "S1",
+                    "Invincible 002 (2003) (Digital) (Zone-Empire).cbr",
+                    5.0,
+                    1,
+                ),
+            ],
+        );
+        let g = dedupe_plan(std::slice::from_ref(&data), false);
+        assert_eq!(g.len(), 1, "{g:?}");
+        assert_eq!(g[0].number, "2");
+        assert_eq!(g[0].keep.as_ref().unwrap().book_id, "i2b");
+        let r = audit("k", &[data]);
+        let kinds: Vec<&str> = r.libraries[0].series[0]
+            .edge_cases
+            .iter()
+            .map(|e| e.kind.as_str())
+            .collect();
+        assert_eq!(kinds, vec!["collected_edition", "annual"]);
+    }
+
+    #[test]
+    fn mobile_release_loses_to_untagged() {
+        let g = dedupe(
+            "Saga (2012)",
+            vec![
+                book(
+                    "mob",
+                    "S1",
+                    "Saga 001 (2012) (digital-mobile) (Empire-Megan).cbz",
+                    1.0,
+                    900,
+                ),
+                book("plain", "S1", "Saga 001 (2012).cbz", 2.0, 100),
+            ],
+        );
+        assert_eq!(g[0].keep.as_ref().unwrap().book_id, "plain");
+        assert!(g[0].delete[0].reason.contains("mobile"));
+    }
+
+    #[test]
+    fn loose_tags_do_not_make_a_release() {
+        let g = dedupe(
+            "Saga (2012)",
+            vec![
+                book(
+                    "var",
+                    "S1",
+                    "Saga 001 (2012) (Variant) (c2c) (F).cbz",
+                    1.0,
+                    900,
+                ),
+                book(
+                    "rel",
+                    "S1",
+                    "Saga 001 (2012) (Digital) (Zone-Empire).cbz",
+                    2.0,
+                    100,
+                ),
+            ],
+        );
+        assert_eq!(g[0].keep.as_ref().unwrap().book_id, "rel");
+        let g = dedupe(
+            "Saga (2012)",
+            vec![
+                book(
+                    "var",
+                    "S1",
+                    "Saga 002 (2012) (Variant) (hybrid).cbz",
+                    1.0,
+                    900,
+                ),
+                book("yr", "S1", "Saga 002 (2006 2025).cbz", 2.0, 100),
+            ],
+        );
+        assert!(g[0].delete[0].reason.contains("larger"), "{g:?}");
+    }
+
+    #[test]
+    fn number_string_mismatch_is_misnumbered() {
+        let mut b = book("a", "S1", "Saga 018 (2012).cbz", 18.0, 1);
+        b.metadata.number = "1".into();
+        let (planned, _) = renumber_plan(&[lib(&[("S1", "Saga (2012)")], vec![b])], false);
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].number, "18");
+
+        let mut b = book("a", "S1", "Saga 018 (2012).cbz", 18.0, 1);
+        b.metadata.number = "018".into();
+        let (planned, _) = renumber_plan(&[lib(&[("S1", "Saga (2012)")], vec![b])], false);
+        assert!(planned.is_empty());
     }
 
     #[test]
