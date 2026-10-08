@@ -531,14 +531,48 @@ pub fn prefix_key(prefix: &str) -> String {
     }
 }
 
-/// Two filename series parts name the same comic: equal keys, or equal but
-/// for one leading word on one side (`bb-green.lantern…`).
-pub fn same_comic(a: &str, b: &str) -> bool {
-    if a == b {
-        return true;
+/// A filename's series part, for telling whether two files are the same comic.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComicKey {
+    key: String,
+    /// The key without a scene-style leading token (`bb-` in
+    /// `bb-green.lantern.earth.one.`), when the series part is one glued run.
+    scene: Option<String>,
+}
+
+pub fn comic_key(prefix: &str) -> ComicKey {
+    let raw = prefix.trim().trim_end_matches(['.', '-']);
+    let glued = !raw.is_empty()
+        && !raw.contains(char::is_whitespace)
+        && raw.matches(['.', '-']).count() >= 2;
+    let scene = glued
+        .then(|| raw.split_once(['.', '-']))
+        .flatten()
+        .filter(|(head, _)| !head.is_empty())
+        .map(|(_, rest)| prefix_key(rest))
+        .filter(|k| !k.is_empty());
+    ComicKey {
+        key: prefix_key(prefix),
+        scene,
     }
-    let (long, short) = if a.len() > b.len() { (a, b) } else { (b, a) };
-    !short.is_empty() && long.split_once(' ').is_some_and(|(_, rest)| rest == short)
+}
+
+/// Same comic: equal non-empty keys, or equal once one side drops its
+/// scene-style leading token. A spaced leading word (`Absolute`, `Uncanny`)
+/// names a different comic.
+pub fn same_comic(a: &ComicKey, b: &ComicKey) -> bool {
+    if a.key.is_empty() || b.key.is_empty() {
+        return false;
+    }
+    a.key == b.key || a.scene.as_ref() == Some(&b.key) || b.scene.as_ref() == Some(&a.key)
+}
+
+/// The first bracketed bare year, e.g. `2016` from `(2016)`.
+pub fn tag_year(tags: &[String]) -> Option<i32> {
+    tags.iter()
+        .map(|t| t.trim())
+        .find(|t| t.len() == 4 && t.chars().all(|c| c.is_ascii_digit()))
+        .and_then(|t| t.parse().ok())
 }
 
 /// `difflib.SequenceMatcher(None, a, b).ratio()` without autojunk (names are
@@ -869,8 +903,8 @@ mod tests {
     }
 
     #[test]
-    fn same_comic_allows_the_and_one_leading_word() {
-        let k = |s: &str| prefix_key(s);
+    fn same_comic_allows_the_and_a_scene_token_only() {
+        let k = comic_key;
         assert!(same_comic(
             &k("The Amazing Spider-Man   Volume 06"),
             &k("Amazing Spider-Man")
@@ -880,7 +914,25 @@ mod tests {
             &k("bb-green.lantern.earth.one."),
             &k("Green Lantern - Earth One")
         ));
-        assert!(!same_comic(&k("Secret Wars Journal"), &k("Secret Wars")));
-        assert!(!same_comic(&k("Invincible"), &k("")));
+        for (a, b) in [
+            ("Secret Wars Journal", "Secret Wars"),
+            ("Absolute Batman", "Batman"),
+            ("Ultimate Spider-Man", "Spider-Man"),
+            ("Superior Spider-Man", "Spider-Man"),
+            ("Uncanny X-Men", "X-Men"),
+            ("Absolute Wonder Woman   Volume 01", "Wonder Woman"),
+            ("Invincible", ""),
+            ("", ""),
+        ] {
+            assert!(!same_comic(&k(a), &k(b)), "{a} vs {b}");
+        }
+    }
+
+    #[test]
+    fn tag_year_takes_the_first_bare_year() {
+        let t = |v: &[&str]| tag_year(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(t(&["2016", "Digital"]), Some(2016));
+        assert_eq!(t(&["2006 2025", "digital"]), None);
+        assert_eq!(t(&["Digital"]), None);
     }
 }

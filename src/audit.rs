@@ -74,11 +74,24 @@ impl Entry<'_> {
                 .is_some_and(|p| p.edge.is_none_or(Edge::pairs))
     }
 
-    fn prefix_key(&self) -> String {
-        self.name
-            .parsed
-            .as_ref()
-            .map_or_else(String::new, |p| parse::prefix_key(&p.prefix))
+    fn comic_key(&self) -> parse::ComicKey {
+        parse::comic_key(self.name.parsed.as_ref().map_or("", |p| p.prefix.as_str()))
+    }
+
+    /// Two files of one comic and number are the same issue unless their
+    /// cover years are over a year apart (a relaunch). Generic renames carry
+    /// the series year, not the cover year, so their year says nothing.
+    fn same_run(&self, other: &Entry<'_>) -> bool {
+        if parse::is_generic(self.file()) || parse::is_generic(other.file()) {
+            return true;
+        }
+        match (
+            parse::tag_year(&self.name.tags),
+            parse::tag_year(&other.name.tags),
+        ) {
+            (Some(a), Some(b)) => (a - b).abs() <= 1,
+            _ => true,
+        }
     }
 }
 
@@ -148,7 +161,7 @@ impl SeriesView<'_> {
 
     /// Pairable books that are the same comic and number, keyed apart by kind
     /// so a `v07` never collides with issue #7. Within one number, files whose
-    /// series parts disagree form separate clusters. Ordered issues first,
+    /// series parts or cover years disagree form separate clusters. Ordered issues first,
     /// then volumes, by number.
     fn clusters(&self) -> Vec<(Kind, String, Vec<&Entry<'_>>)> {
         let mut groups: BTreeMap<(u8, String), Vec<&Entry<'_>>> = BTreeMap::new();
@@ -164,12 +177,12 @@ impl SeriesView<'_> {
         let mut out = Vec::new();
         for ((kind, label), es) in groups {
             let n = es[0].name.parsed.as_ref().map_or(0.0, |p| p.number);
-            let mut clusters: Vec<(String, Vec<&Entry<'_>>)> = Vec::new();
+            let mut clusters: Vec<(parse::ComicKey, Vec<&Entry<'_>>)> = Vec::new();
             for e in es {
-                let key = e.prefix_key();
+                let key = e.comic_key();
                 match clusters
                     .iter_mut()
-                    .find(|(k, _)| parse::same_comic(k, &key))
+                    .find(|(k, c)| parse::same_comic(k, &key) && c.iter().all(|m| m.same_run(e)))
                 {
                     Some((_, c)) => c.push(e),
                     None => clusters.push((key, vec![e])),
@@ -716,11 +729,17 @@ pub fn dedupe_plan(data: &[LibraryData], purge_generic: bool) -> Vec<DedupeGroup
     let mut out = Vec::new();
     for lib in data {
         for v in views(lib) {
+            let series_key = parse::comic_key(&v.series.name);
             for (kind, number, es) in v.clusters() {
                 let purge = purge_generic && kind == Kind::Issue;
-                let (generic, mut rest): (Vec<&Entry<'_>>, Vec<&Entry<'_>>) = es
-                    .into_iter()
-                    .partition(|e| purge && parse::is_generic(e.file()));
+                // A generic rename of another comic would be listed as this
+                // series' orphan, so only this series' own renames are purged.
+                let (generic, mut rest): (Vec<&Entry<'_>>, Vec<&Entry<'_>>) =
+                    es.into_iter().partition(|e| {
+                        purge
+                            && parse::is_generic(e.file())
+                            && parse::same_comic(&e.comic_key(), &series_key)
+                    });
                 rest.sort_by(|a, b| keep_order(a, b));
                 let keep = rest.first().copied();
                 let mut delete: Vec<DedupeLoser> = generic
@@ -1381,5 +1400,137 @@ mod tests {
             }]
         );
         assert!(orphans(&dedupe_plan(&[data], false)).is_empty());
+    }
+
+    #[test]
+    fn different_comics_sharing_a_word_never_pair() {
+        let cases: [(&str, &[&str]); 4] = [
+            (
+                "Batman (2016)",
+                &[
+                    "Batman 001 (2016) (Digital) (Zone-Empire).cbr",
+                    "Absolute Batman 001 (2024) (Digital) (Shan-Empire).cbz",
+                ],
+            ),
+            (
+                "Spider-Man (2016)",
+                &[
+                    "Spider-Man 001 (2016) (Digital) (Zone-Empire).cbr",
+                    "Ultimate Spider-Man 001 (2016) (Digital) (Zone-Empire).cbr",
+                    "Superior Spider-Man 001 (2016) (Digital) (Zone-Empire).cbr",
+                ],
+            ),
+            (
+                "X-Men (2016)",
+                &[
+                    "X-Men 001 (2016) (Digital) (Zone-Empire).cbr",
+                    "Uncanny X-Men 001 (2016) (Digital) (Zone-Empire).cbr",
+                ],
+            ),
+            (
+                "Wonder Woman (2016)",
+                &[
+                    "Wonder Woman 001 (2016) (Digital) (Zone-Empire).cbr",
+                    "Absolute Wonder Woman (2024) Volume 01 Issue 001.cbz",
+                ],
+            ),
+        ];
+        for (series, files) in cases {
+            let books = files
+                .iter()
+                .enumerate()
+                .map(|(i, f)| book(&format!("b{i}"), "S1", f, 1.0, 1))
+                .collect();
+            let data = lib(&[("S1", series)], books);
+            assert!(
+                dedupe_plan(std::slice::from_ref(&data), false).is_empty(),
+                "{series}"
+            );
+            assert!(dedupe_plan(&[data], true).is_empty(), "{series} purge");
+        }
+    }
+
+    #[test]
+    fn cover_years_over_a_year_apart_never_pair() {
+        let g = dedupe(
+            "Wonder Woman (2016)",
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Wonder Woman 001 (2016) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "Wonder Woman 001 (2023) (Digital) (Shan-Empire).cbz",
+                    2.0,
+                    1,
+                ),
+            ],
+        );
+        assert!(g.is_empty(), "{g:?}");
+        let g = dedupe(
+            "The Amazing Spider-Man (2022)",
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Amazing Spider-Man 008 (2022) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "Amazing Spider-Man 008 (2025) (Digital) (Shan-Empire).cbz",
+                    2.0,
+                    1,
+                ),
+            ],
+        );
+        assert!(g.is_empty(), "{g:?}");
+        let g = dedupe(
+            "Saga (2012)",
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Saga 012 (2013) (Digital) (Zone-Empire).cbr",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "Saga 012 (2014) (Digital) (Shan-Empire).cbz",
+                    2.0,
+                    2,
+                ),
+            ],
+        );
+        assert_eq!(g.len(), 1);
+        let g = dedupe(
+            "The Amazing Spider-Man (2022)",
+            vec![
+                book(
+                    "a",
+                    "S1",
+                    "Amazing Spider-Man 034 (2023) (Digital) (Shan-Empire).cbz",
+                    1.0,
+                    1,
+                ),
+                book(
+                    "b",
+                    "S1",
+                    "The Amazing Spider-Man (2022) Volume 06 Issue 034.cbr",
+                    2.0,
+                    1,
+                ),
+            ],
+        );
+        assert_eq!(g[0].keep.as_ref().unwrap().book_id, "a");
     }
 }
