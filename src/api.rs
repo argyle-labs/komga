@@ -1,11 +1,11 @@
 //! Komga REST client (`/api/v1`), authenticated with an `X-API-Key` header.
 //! Requests ride orca's `http.request` capability (`delegated-http`).
 
+use std::collections::HashSet;
+
 use plugin_toolkit::prelude::*;
 use plugin_toolkit::reqwest::{Client, RequestBuilder};
 use plugin_toolkit::serde_json;
-
-const PAGE_SIZE: usize = 500;
 
 pub struct Komga {
     http: Client,
@@ -51,19 +51,108 @@ pub struct Book {
     #[serde(default)]
     pub size_bytes: i64,
     pub metadata: BookMetadata,
+    /// Komga keeps a book whose file vanished, flagged, until the trash is
+    /// emptied.
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default)]
+    pub media: Option<Media>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(crate = "plugin_toolkit::serde")]
+pub struct Media {
+    pub status: String,
 }
 
 impl Book {
+    pub fn media_status(&self) -> &str {
+        self.media.as_ref().map_or("UNKNOWN", |m| m.status.as_str())
+    }
+
+    /// On disk and read by Komga.
+    pub fn available(&self) -> bool {
+        !self.deleted && self.media_status() == "READY"
+    }
+
     pub fn file_name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or(&self.url)
     }
 }
 
 #[derive(Deserialize)]
-#[serde(crate = "plugin_toolkit::serde")]
+#[serde(crate = "plugin_toolkit::serde", rename_all = "camelCase")]
 struct Page<T> {
     content: Vec<T>,
     last: bool,
+    total_elements: usize,
+}
+
+pub trait HasId {
+    fn id(&self) -> &str;
+}
+
+impl HasId for Series {
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+impl HasId for Book {
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// Collects pages into one list. Ids are deduplicated and the result must
+/// match `totalElements` exactly, or the read fails rather than plan on a
+/// partial or doubled list.
+struct Pager<T> {
+    items: Vec<T>,
+    seen: HashSet<String>,
+    total: Option<usize>,
+}
+
+impl<T: HasId> Pager<T> {
+    fn new() -> Self {
+        Self {
+            items: Vec::new(),
+            seen: HashSet::new(),
+            total: None,
+        }
+    }
+
+    /// Adds a page; `true` once there are no more.
+    fn push(&mut self, page: Page<T>) -> Result<bool> {
+        match self.total {
+            None => self.total = Some(page.total_elements),
+            Some(t) if t != page.total_elements => bail!(
+                "komga listing changed while paging ({t} then {} rows); retry",
+                page.total_elements
+            ),
+            Some(_) => {}
+        }
+        if page.content.is_empty() {
+            return Ok(true);
+        }
+        for item in page.content {
+            if self.seen.insert(item.id().to_string()) {
+                self.items.push(item);
+            }
+        }
+        Ok(page.last)
+    }
+
+    fn finish(self) -> Result<Vec<T>> {
+        let total = self.total.unwrap_or(0);
+        if self.items.len() != total {
+            bail!(
+                "komga listing returned {} distinct rows of {total}; retry",
+                self.items.len()
+            );
+        }
+        Ok(self.items)
+    }
 }
 
 #[derive(Serialize)]
@@ -127,19 +216,16 @@ impl Komga {
         serde_json::from_slice(&body).map_err(|e| anyhow!("decode komga {path}: {e}"))
     }
 
-    async fn paged<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<Vec<T>> {
+    /// Every row in one unpaged read: Komga ignores `sort=id`, so paged reads
+    /// have no stable order a rescan could not reshuffle between pages.
+    async fn listing<T: for<'de> Deserialize<'de> + HasId>(&self, path: &str) -> Result<Vec<T>> {
         let sep = if path.contains('?') { '&' } else { '?' };
-        let mut out = Vec::new();
-        for page in 0.. {
-            let p: Page<T> = self
-                .get(&format!("{path}{sep}size={PAGE_SIZE}&page={page}"))
-                .await?;
-            out.extend(p.content);
-            if p.last {
-                break;
-            }
+        let mut pager = Pager::new();
+        let page: Page<T> = self.get(&format!("{path}{sep}unpaged=true")).await?;
+        if !pager.push(page)? {
+            bail!("komga {path}: unpaged listing reported more pages");
         }
-        Ok(out)
+        pager.finish()
     }
 
     pub async fn libraries(&self) -> Result<Vec<Library>> {
@@ -155,17 +241,17 @@ impl Komga {
     }
 
     pub async fn library_series(&self, library_id: &str) -> Result<Vec<Series>> {
-        self.paged(&format!("series?library_id={}", check_id(library_id)?))
+        self.listing(&format!("series?library_id={}", check_id(library_id)?))
             .await
     }
 
     pub async fn library_books(&self, library_id: &str) -> Result<Vec<Book>> {
-        self.paged(&format!("books?library_id={}", check_id(library_id)?))
+        self.listing(&format!("books?library_id={}", check_id(library_id)?))
             .await
     }
 
     pub async fn series_books(&self, series_id: &str) -> Result<Vec<Book>> {
-        self.paged(&format!("series/{}/books", check_id(series_id)?))
+        self.listing(&format!("series/{}/books", check_id(series_id)?))
             .await
     }
 
@@ -227,6 +313,77 @@ mod tests {
         assert!(check_id("").is_err());
         assert!(check_id("../libraries").is_err());
         assert!(check_id("a?b").is_err());
+    }
+
+    fn page(ids: &[&str], last: bool, total: usize) -> Page<Series> {
+        Page {
+            content: ids
+                .iter()
+                .map(|id| Series {
+                    id: (*id).into(),
+                    library_id: "L".into(),
+                    name: "s".into(),
+                })
+                .collect(),
+            last,
+            total_elements: total,
+        }
+    }
+
+    fn ids(v: Vec<Series>) -> Vec<String> {
+        v.into_iter().map(|s| s.id).collect()
+    }
+
+    #[test]
+    fn pager_collects_pages() {
+        let mut p = Pager::new();
+        assert!(!p.push(page(&["a", "b"], false, 3)).unwrap());
+        assert!(p.push(page(&["c"], true, 3)).unwrap());
+        assert_eq!(ids(p.finish().unwrap()), vec!["a", "b", "c"]);
+    }
+
+    #[test]
+    fn pager_drops_repeated_ids_and_fails_short() {
+        let mut p = Pager::new();
+        p.push(page(&["a", "b"], false, 3)).unwrap();
+        p.push(page(&["b"], true, 3)).unwrap();
+        let err = p.finish().unwrap_err().to_string();
+        assert!(err.contains("2 distinct rows of 3"), "{err}");
+    }
+
+    #[test]
+    fn pager_stops_on_an_empty_page_and_fails_short() {
+        let mut p = Pager::new();
+        p.push(page(&["a"], false, 2)).unwrap();
+        assert!(p.push(page(&[], false, 2)).unwrap());
+        assert!(p.finish().is_err());
+    }
+
+    #[test]
+    fn pager_fails_when_the_total_moves() {
+        let mut p = Pager::new();
+        p.push(page(&["a"], false, 2)).unwrap();
+        assert!(p.push(page(&["b"], true, 3)).is_err());
+    }
+
+    #[test]
+    fn book_availability() {
+        let mut b: Book = serde_json::from_value(json!({
+            "id": "B1", "seriesId": "S1", "url": "/x/a.cbz",
+            "metadata": {"number": "1", "numberSort": 1.0},
+            "deleted": false, "media": {"status": "READY"}
+        }))
+        .unwrap();
+        assert!(b.available());
+        b.deleted = true;
+        assert!(!b.available());
+        b.deleted = false;
+        b.media = Some(Media {
+            status: "ERROR".into(),
+        });
+        assert!(!b.available());
+        b.media = None;
+        assert!(!b.available());
     }
 
     #[test]
