@@ -5,6 +5,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use plugin_toolkit::media::sequence::{
+    self, Fractional, GapPolicy, GapStart, SeqNumber, SeriesSize,
+};
 use plugin_toolkit::prelude::*;
 
 use crate::api::{Book, Library, Series};
@@ -16,7 +19,7 @@ const MISFILED_SIMILARITY: f64 = 0.6;
 const GAP_MIN_BOOKS: usize = 3;
 /// Issue numbers at or above this are treated as anniversary/legacy numbering
 /// and left out of gap ranges.
-const GAP_MAX_NUMBER: f64 = 1000.0;
+const GAP_MAX_NUMBER: i64 = 1000;
 
 /// Everything fetched for one library (or one series of it).
 pub struct LibraryData {
@@ -210,33 +213,32 @@ impl SeriesView<'_> {
     }
 
     fn gaps(&self) -> Vec<IssueRange> {
-        if self.entries.len() < GAP_MIN_BOOKS {
-            return Vec::new();
-        }
-        let nums: BTreeSet<i64> = self
+        let numbers: Vec<SeqNumber> = self
             .entries
             .iter()
             .filter_map(|e| e.name.parsed.as_ref())
-            .filter(|p| {
-                p.kind == Kind::Issue
-                    && p.edge.is_none()
-                    && p.number >= 0.0
-                    && p.number < GAP_MAX_NUMBER
-            })
-            .map(|p| p.number as i64)
+            .filter(|p| p.kind == Kind::Issue && p.edge.is_none())
+            .map(|p| SeqNumber::Fraction(p.number))
             .collect();
-        let (Some(&first), Some(&last)) = (nums.first(), nums.last()) else {
-            return Vec::new();
+        let policy = GapPolicy {
+            min_entries: GAP_MIN_BOOKS,
+            below: Some(GAP_MAX_NUMBER),
+            fractional: Fractional::Truncate,
+            start: GapStart::FromOneWithin(5),
+            ..GapPolicy::default()
         };
-        let lo = if first <= 5 { 1 } else { first };
-        let mut out: Vec<IssueRange> = Vec::new();
-        for n in (lo..=last).filter(|n| !nums.contains(n)) {
-            match out.last_mut() {
-                Some(r) if r.to == n - 1 => r.to = n,
-                _ => out.push(IssueRange { from: n, to: n }),
-            }
-        }
-        out
+        let size = SeriesSize {
+            entries: self.entries.len(),
+            expected: None,
+        };
+        sequence::sequence_gaps(&numbers, size, &policy)
+            .missing
+            .into_iter()
+            .map(|r| IssueRange {
+                from: r.from,
+                to: r.to,
+            })
+            .collect()
     }
 }
 
