@@ -203,7 +203,7 @@ pub struct RenumberReport {
 )]
 async fn komga_books_renumber(args: RenumberArgs, ctx: &ToolCtx) -> Result<RenumberReport> {
     const TOOL: &str = "komga.books.renumber";
-    execute::require_admin(TOOL, ctx)?;
+    require_admin(TOOL, ctx)?;
     require_scope(TOOL, &args.library_id, &args.series_id, args.all)?;
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
@@ -328,7 +328,7 @@ pub struct DedupeReport {
 )]
 async fn komga_books_dedupe(args: DedupeArgs, ctx: &ToolCtx) -> Result<DedupeReport> {
     const TOOL: &str = "komga.books.dedupe";
-    execute::require_admin(TOOL, ctx)?;
+    require_admin(TOOL, ctx)?;
     require_scope(TOOL, &args.library_id, &args.series_id, args.all)?;
     books_need_execute(TOOL, args.execute, &args.books)?;
     let k = connect(&args.name).await?;
@@ -549,7 +549,7 @@ pub struct ScanReport {
 )]
 async fn komga_library_scan(args: ScanArgs, ctx: &ToolCtx) -> Result<ScanReport> {
     const TOOL: &str = "komga.library.scan";
-    execute::require_admin(TOOL, ctx)?;
+    require_admin(TOOL, ctx)?;
     let k = connect(&args.name).await?;
     let mut libraries = Vec::new();
     let mut failed = Vec::new();
@@ -663,7 +663,7 @@ pub struct ReadlistSyncReport {
 )]
 async fn komga_readlist_sync(args: ReadlistSyncArgs, ctx: &ToolCtx) -> Result<ReadlistSyncReport> {
     const TOOL: &str = "komga.readlist.sync";
-    execute::require_admin(TOOL, ctx)?;
+    require_admin(TOOL, ctx)?;
     if args.readlist.trim().is_empty() {
         bail!("{TOOL}: readlist name is empty");
     }
@@ -960,7 +960,7 @@ async fn komga_series_metadata_set(
     ctx: &ToolCtx,
 ) -> Result<SeriesMetadataSetReport> {
     const TOOL: &str = "komga.series.metadata_set";
-    execute::require_admin(TOOL, ctx)?;
+    require_admin(TOOL, ctx)?;
     let want = Wanted {
         title: args.title,
         title_sort: args.title_sort,
