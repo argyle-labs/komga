@@ -130,11 +130,10 @@ pub struct AuditArgs {
     #[arg(long)]
     pub series_id: Option<String>,
     /// Issue numbers a series never published, left out of its gaps:
-    /// `SERIES_ID:FROM-TO` (e.g. a legacy renumbering from #588 to #600).
-    /// Comma-separated on the CLI.
-    #[arg(long, value_delimiter = ',')]
+    /// `<series_id>:<from>-<to>` or `<series_id>:<n>`. Repeatable.
+    #[arg(long = "known-jump", value_parser = audit::parse_known_jump, action = clap::ArgAction::Append)]
     #[serde(default)]
-    pub known_jumps: Vec<String>,
+    pub known_jumps: Vec<audit::KnownJump>,
 }
 
 /// Read-only audit of comic numbering. Komga numbers books by sort order, not
@@ -145,15 +144,9 @@ pub struct AuditArgs {
 /// issue series), and missing issue ranges.
 #[orca_tool(domain = "komga", verb = "library.audit", role = "read")]
 async fn komga_library_audit(args: AuditArgs, _ctx: &ToolCtx) -> Result<AuditReport> {
-    let jumps = args
-        .known_jumps
-        .iter()
-        .map(|j| j.parse::<audit::KnownJump>())
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(|e| anyhow!(e))?;
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
-    Ok(audit::audit(&args.name, &data, &jumps))
+    Ok(audit::audit(&args.name, &data, &args.known_jumps))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1027,6 +1020,35 @@ mod tests {
         assert!(require_scope("t", &None, &None, true).is_ok());
         assert!(require_scope("t", &Some("L".into()), &None, false).is_ok());
         assert!(require_scope("t", &None, &Some("S".into()), false).is_ok());
+    }
+
+    #[test]
+    fn known_jump_repeats_on_the_cli() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(flatten)]
+            args: AuditArgs,
+        }
+        let a = Cli::try_parse_from([
+            "audit",
+            "--name",
+            "k",
+            "--known-jump",
+            "S1:589-599",
+            "--known-jump",
+            " S2:3 ",
+        ])
+        .unwrap()
+        .args;
+        assert_eq!(
+            a.known_jumps,
+            [
+                audit::parse_known_jump("S1:589-599").unwrap(),
+                audit::parse_known_jump("S2:3").unwrap(),
+            ]
+        );
+        assert!(Cli::try_parse_from(["audit", "--name", "k", "--known-jump", "S1:1.5"]).is_err());
     }
 
     use std::sync::Mutex;
