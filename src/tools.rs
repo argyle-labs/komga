@@ -129,6 +129,12 @@ pub struct AuditArgs {
     /// Komga series id, to audit one series.
     #[arg(long)]
     pub series_id: Option<String>,
+    /// Issue numbers a series never published, left out of its gaps:
+    /// `SERIES_ID:FROM-TO` (e.g. a legacy renumbering from #588 to #600).
+    /// Comma-separated on the CLI.
+    #[arg(long, value_delimiter = ',')]
+    #[serde(default)]
+    pub known_jumps: Vec<String>,
 }
 
 /// Read-only audit of comic numbering. Komga numbers books by sort order, not
@@ -139,9 +145,15 @@ pub struct AuditArgs {
 /// issue series), and missing issue ranges.
 #[orca_tool(domain = "komga", verb = "library.audit", role = "read")]
 async fn komga_library_audit(args: AuditArgs, _ctx: &ToolCtx) -> Result<AuditReport> {
+    let jumps = args
+        .known_jumps
+        .iter()
+        .map(|j| j.parse::<audit::KnownJump>())
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .map_err(|e| anyhow!(e))?;
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
-    Ok(audit::audit(&args.name, &data))
+    Ok(audit::audit(&args.name, &data, &jumps))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
