@@ -404,7 +404,8 @@ pub struct AuditReport {
     pub name: String,
     pub summary: AuditSummary,
     pub libraries: Vec<LibraryAudit>,
-    /// Known jumps whose series id matched no audited series.
+    /// Known jumps whose series id matched no series in this audit's scope;
+    /// a scoped audit (one library or series) lists ids outside it.
     pub unmatched_known_jumps: Vec<KnownJump>,
 }
 
