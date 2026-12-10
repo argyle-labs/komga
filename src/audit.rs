@@ -209,7 +209,9 @@ impl SeriesView<'_> {
             .collect()
     }
 
-    fn gaps(&self) -> Vec<IssueRange> {
+    /// `skip` holds known numbering jumps: issues inside them were never
+    /// published.
+    fn gaps(&self, skip: &[IssueRange]) -> Vec<IssueRange> {
         if self.entries.len() < GAP_MIN_BOOKS {
             return Vec::new();
         }
@@ -230,7 +232,8 @@ impl SeriesView<'_> {
         };
         let lo = if first <= 5 { 1 } else { first };
         let mut out: Vec<IssueRange> = Vec::new();
-        for n in (lo..=last).filter(|n| !nums.contains(n)) {
+        let skipped = |n: &i64| skip.iter().any(|r| (r.from..=r.to).contains(n));
+        for n in (lo..=last).filter(|n| !nums.contains(n) && !skipped(n)) {
             match out.last_mut() {
                 Some(r) if r.to == n - 1 => r.to = n,
                 _ => out.push(IssueRange { from: n, to: n }),
@@ -401,10 +404,61 @@ pub struct AuditReport {
     pub name: String,
     pub summary: AuditSummary,
     pub libraries: Vec<LibraryAudit>,
+    /// Known jumps whose series id matched no series in this audit's scope;
+    /// a scoped audit (one library or series) lists ids outside it.
+    pub unmatched_known_jumps: Vec<KnownJump>,
 }
 
-pub fn audit(name: &str, data: &[LibraryData]) -> AuditReport {
-    let libraries: Vec<LibraryAudit> = data.iter().map(audit_library).collect();
+/// Issue numbers a series never published, excluded from its gaps.
+#[orca_struct]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownJump {
+    pub series_id: String,
+    pub from: i64,
+    pub to: i64,
+}
+
+/// CLI form: `<series_id>:<from>-<to>` or `<series_id>:<n>`.
+pub fn parse_known_jump(s: &str) -> std::result::Result<KnownJump, String> {
+    let t = s.trim();
+    let bad = || {
+        format!(
+            "known jump '{t}': expected <series_id>:<from>-<to> or <series_id>:<n>, \
+             with non-negative integer issue numbers and from <= to"
+        )
+    };
+    let (series_id, range) = t.rsplit_once(':').ok_or_else(bad)?;
+    let series_id = series_id.trim();
+    let (from, to) = range.split_once('-').unwrap_or((range, range));
+    let num = |x: &str| {
+        let x = x.trim();
+        if x.is_empty() || !x.bytes().all(|c| c.is_ascii_digit()) {
+            return Err(bad());
+        }
+        x.parse::<i64>().map_err(|_| bad())
+    };
+    let (from, to) = (num(from)?, num(to)?);
+    if series_id.is_empty() || from > to {
+        return Err(bad());
+    }
+    Ok(KnownJump {
+        series_id: series_id.to_string(),
+        from,
+        to,
+    })
+}
+
+pub fn audit(name: &str, data: &[LibraryData], jumps: &[KnownJump]) -> AuditReport {
+    let libraries: Vec<LibraryAudit> = data.iter().map(|d| audit_library(d, jumps)).collect();
+    let unmatched_known_jumps = jumps
+        .iter()
+        .filter(|j| {
+            !data
+                .iter()
+                .any(|d| d.series.iter().any(|s| s.id == j.series_id))
+        })
+        .cloned()
+        .collect();
     let mut summary = AuditSummary::default();
     for l in &libraries {
         summary.add(&l.summary);
@@ -413,17 +467,26 @@ pub fn audit(name: &str, data: &[LibraryData]) -> AuditReport {
         name: name.to_string(),
         summary,
         libraries,
+        unmatched_known_jumps,
     }
 }
 
-fn audit_library(data: &LibraryData) -> LibraryAudit {
+fn audit_library(data: &LibraryData, jumps: &[KnownJump]) -> LibraryAudit {
     let mut summary = AuditSummary {
         libraries: 1,
         ..Default::default()
     };
     let mut series = Vec::new();
     for v in views(data) {
-        let a = audit_series(&v);
+        let skip: Vec<IssueRange> = jumps
+            .iter()
+            .filter(|j| j.series_id == v.series.id)
+            .map(|j| IssueRange {
+                from: j.from,
+                to: j.to,
+            })
+            .collect();
+        let a = audit_series(&v, &skip);
         summary.series += 1;
         summary.books += a.books;
         summary.misnumbered_books += a.misnumbered.len();
@@ -458,7 +521,7 @@ fn audit_library(data: &LibraryData) -> LibraryAudit {
     }
 }
 
-fn audit_series(v: &SeriesView<'_>) -> SeriesAudit {
+fn audit_series(v: &SeriesView<'_>, skip: &[IssueRange]) -> SeriesAudit {
     let issue_series = v.has_issues();
     let mut a = SeriesAudit {
         series_id: v.series.id.clone(),
@@ -486,7 +549,7 @@ fn audit_series(v: &SeriesView<'_>) -> SeriesAudit {
                 media_status: b.media_status().to_string(),
             })
             .collect(),
-        gaps: v.gaps(),
+        gaps: v.gaps(skip),
     };
     for e in &v.entries {
         let Some(p) = &e.name.parsed else {
@@ -895,7 +958,7 @@ mod tests {
                 book("d", "S1", "Saga 07 (2012).cbz", 4.0, 1),
             ],
         );
-        let r = audit("k", &[data]);
+        let r = audit("k", &[data], &[]);
         assert_eq!(r.summary.misnumbered_books, 4);
         assert_eq!(r.summary.renumberable_books, 4);
         assert_eq!(r.summary.duplicate_numbers, 1);
@@ -906,6 +969,98 @@ mod tests {
             vec![IssueRange { from: 1, to: 2 }, IssueRange { from: 5, to: 6 }]
         );
         assert_eq!(r.summary.missing_issues, 4);
+    }
+
+    fn jumps(specs: &[&str]) -> Vec<KnownJump> {
+        specs.iter().map(|s| parse_known_jump(s).unwrap()).collect()
+    }
+
+    fn series_gaps(r: &AuditReport, id: &str) -> Vec<IssueRange> {
+        r.libraries[0]
+            .series
+            .iter()
+            .find(|s| s.series_id == id)
+            .map(|s| s.gaps.clone())
+            .unwrap_or_default()
+    }
+
+    fn short_run() -> LibraryData {
+        lib(
+            &[("S2", "Other (2000)")],
+            vec![
+                book("e", "S2", "Other 001 (2000).cbz", 1.0, 1),
+                book("f", "S2", "Other 002 (2000).cbz", 2.0, 2),
+                book("g", "S2", "Other 005 (2000).cbz", 5.0, 3),
+            ],
+        )
+    }
+
+    #[test]
+    fn known_jumps_are_not_gaps() {
+        let data = lib(
+            &[("S1", "Fantastic Four (1998)")],
+            vec![
+                book("a", "S1", "Fantastic Four 586 (2010).cbz", 586.0, 1),
+                book("b", "S1", "Fantastic Four 588 (2011).cbz", 588.0, 2),
+                book("c", "S1", "Fantastic Four 600 (2011).cbz", 600.0, 3),
+                book("d", "S1", "Fantastic Four 602 (2012).cbz", 602.0, 4),
+            ],
+        );
+        let r = audit("k", &[data], &jumps(&["S1:589-599"]));
+        assert_eq!(
+            series_gaps(&r, "S1"),
+            vec![
+                IssueRange { from: 587, to: 587 },
+                IssueRange { from: 601, to: 601 }
+            ]
+        );
+        assert_eq!(r.summary.missing_issues, 2);
+        assert!(r.unmatched_known_jumps.is_empty());
+    }
+
+    #[test]
+    fn single_number_jump_splits_a_gap() {
+        let r = audit("k", &[short_run()], &jumps(&["S2:3"]));
+        assert_eq!(series_gaps(&r, "S2"), vec![IssueRange { from: 4, to: 4 }]);
+    }
+
+    #[test]
+    fn overlapping_and_duplicate_jumps_count_once() {
+        let r = audit("k", &[short_run()], &jumps(&["S2:3-3", "S2:3", "S2:2-4"]));
+        assert!(series_gaps(&r, "S2").is_empty());
+        assert_eq!(r.summary.missing_issues, 0);
+    }
+
+    #[test]
+    fn jump_covering_an_existing_book_changes_nothing_else() {
+        let r = audit("k", &[short_run()], &jumps(&["S2:1-2"]));
+        assert_eq!(series_gaps(&r, "S2"), vec![IssueRange { from: 3, to: 4 }]);
+        assert_eq!(r.libraries[0].summary.books, 3);
+    }
+
+    #[test]
+    fn unmatched_jumps_are_reported() {
+        let r = audit("k", &[short_run()], &jumps(&["S9:3", "S2:3"]));
+        assert_eq!(r.unmatched_known_jumps, jumps(&["S9:3"]));
+        assert_eq!(series_gaps(&r, "S2"), vec![IssueRange { from: 4, to: 4 }]);
+    }
+
+    #[test]
+    fn known_jump_parses() {
+        let j = |id: &str, from, to| KnownJump {
+            series_id: id.into(),
+            from,
+            to,
+        };
+        assert_eq!(parse_known_jump("abc:589-599"), Ok(j("abc", 589, 599)));
+        assert_eq!(parse_known_jump(" abc : 7 "), Ok(j("abc", 7, 7)));
+        assert_eq!(parse_known_jump("a:b:1-2"), Ok(j("a:b", 1, 2)));
+        for bad in [
+            "abc", ":1-2", "abc:9-2", "S1:5-", "S1:-5", "S1:1.5", "S1:", "S1:+3",
+        ] {
+            let e = parse_known_jump(bad).unwrap_err();
+            assert!(e.contains("non-negative integer"), "{bad}: {e}");
+        }
     }
 
     #[test]
@@ -1178,7 +1333,7 @@ mod tests {
         assert!(planned
             .iter()
             .all(|r| r.book_id != "cbr1" && r.book_id != "err"));
-        let r = audit("k", &[data]);
+        let r = audit("k", &[data], &[]);
         assert_eq!(r.summary.unavailable_books, 2);
         let un = &r.libraries[0].series[0].unavailable;
         assert_eq!(
@@ -1298,7 +1453,7 @@ mod tests {
         assert_eq!(g.len(), 1, "{g:?}");
         assert_eq!(g[0].number, "2");
         assert_eq!(g[0].keep.as_ref().unwrap().book_id, "i2b");
-        let r = audit("k", &[data]);
+        let r = audit("k", &[data], &[]);
         let kinds: Vec<&str> = r.libraries[0].series[0]
             .edge_cases
             .iter()
@@ -1411,6 +1566,7 @@ mod tests {
                     book("v7", "S1", "Lazarus v07 (2023).cbz", 2.0, 1),
                 ],
             )],
+            &[],
         );
         assert_eq!(r.summary.collected_editions, 1);
         assert_eq!(r.summary.misnumbered_books, 0);

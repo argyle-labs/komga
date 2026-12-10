@@ -129,6 +129,11 @@ pub struct AuditArgs {
     /// Komga series id, to audit one series.
     #[arg(long)]
     pub series_id: Option<String>,
+    /// Issue numbers a series never published, left out of its gaps:
+    /// `<series_id>:<from>-<to>` or `<series_id>:<n>`. Repeatable.
+    #[arg(long = "known-jump", value_parser = audit::parse_known_jump, action = clap::ArgAction::Append)]
+    #[serde(default)]
+    pub known_jumps: Vec<audit::KnownJump>,
 }
 
 /// Read-only audit of comic numbering. Komga numbers books by sort order, not
@@ -141,7 +146,7 @@ pub struct AuditArgs {
 async fn komga_library_audit(args: AuditArgs, _ctx: &ToolCtx) -> Result<AuditReport> {
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
-    Ok(audit::audit(&args.name, &data))
+    Ok(audit::audit(&args.name, &data, &args.known_jumps))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1015,6 +1020,35 @@ mod tests {
         assert!(require_scope("t", &None, &None, true).is_ok());
         assert!(require_scope("t", &Some("L".into()), &None, false).is_ok());
         assert!(require_scope("t", &None, &Some("S".into()), false).is_ok());
+    }
+
+    #[test]
+    fn known_jump_repeats_on_the_cli() {
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(flatten)]
+            args: AuditArgs,
+        }
+        let a = Cli::try_parse_from([
+            "audit",
+            "--name",
+            "k",
+            "--known-jump",
+            "S1:589-599",
+            "--known-jump",
+            " S2:3 ",
+        ])
+        .unwrap()
+        .args;
+        assert_eq!(
+            a.known_jumps,
+            [
+                audit::parse_known_jump("S1:589-599").unwrap(),
+                audit::parse_known_jump("S2:3").unwrap(),
+            ]
+        );
+        assert!(Cli::try_parse_from(["audit", "--name", "k", "--known-jump", "S1:1.5"]).is_err());
     }
 
     use std::sync::Mutex;
