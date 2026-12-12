@@ -120,29 +120,30 @@ pub struct Failure {
 
 #[orca_struct(args)]
 pub struct AuditArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Komga library id. Omitted, the library named `comics`.
+    #[orca(description = "Komga library id. Omitted, the library named `comics`.")]
     #[arg(long)]
     pub library_id: Option<String>,
-    /// Komga series id, to audit one series.
+    #[orca(description = "Komga series id, to audit one series.")]
     #[arg(long)]
     pub series_id: Option<String>,
-    /// Issue numbers a series never published, left out of its gaps:
-    /// `<series_id>:<from>-<to>` or `<series_id>:<n>`. Repeatable.
+    #[orca(
+        description = "Issue numbers a series never published, left out of its gaps: `<series_id>:<from>-<to>` or `<series_id>:<n>`. Repeatable."
+    )]
     #[arg(long = "known-jump", value_parser = audit::parse_known_jump, action = clap::ArgAction::Append)]
     #[serde(default)]
     pub known_jumps: Vec<audit::KnownJump>,
 }
 
-/// Read-only audit of comic numbering. Komga numbers books by sort order, not
-/// by the number in the filename, so series with gaps read out of order. Per
-/// series: books whose Komga number differs from the filename's, books sharing
-/// a number, files that look like another series, files with no number,
-/// edge cases (decimal/suffixed issues, volumes, collected editions in an
-/// issue series), and missing issue ranges.
-#[orca_tool(domain = "komga", verb = "library.audit", role = "read")]
+#[orca_tool(
+    id = "01a267ec-44c7-7ad6-a9d1-b65b26fb1a55",
+    domain = "komga",
+    verb = "library.audit",
+    role = "read",
+    description = "Read-only audit of comic numbering. Komga numbers books by sort order, not by the number in the filename, so series with gaps read out of order. Per series: books whose Komga number differs from the filename's, books sharing a number, files that look like another series, files with no number, edge cases (decimal/suffixed issues, volumes, collected editions in an issue series), and missing issue ranges."
+)]
 async fn komga_library_audit(args: AuditArgs, _ctx: &ToolCtx) -> Result<AuditReport> {
     let k = connect(&args.name).await?;
     let data = collect(&k, args.library_id.as_deref(), args.series_id.as_deref()).await?;
@@ -155,24 +156,24 @@ async fn komga_library_audit(args: AuditArgs, _ctx: &ToolCtx) -> Result<AuditRep
 
 #[orca_struct(args)]
 pub struct RenumberArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Komga library id.
+    #[orca(description = "Komga library id.")]
     #[arg(long)]
     pub library_id: Option<String>,
-    /// Komga series id.
+    #[orca(description = "Komga series id.")]
     #[arg(long)]
     pub series_id: Option<String>,
-    /// The library named `comics`.
+    #[orca(description = "The library named `comics`.")]
     #[arg(long)]
     #[serde(default)]
     pub all: bool,
-    /// Overwrite numbers that are already locked.
+    #[orca(description = "Overwrite numbers that are already locked.")]
     #[arg(long)]
     #[serde(default)]
     pub force: bool,
-    /// Apply. Omitted, returns the plan and changes nothing.
+    #[orca(description = "Apply. Omitted, returns the plan and changes nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -183,24 +184,18 @@ pub struct RenumberArgs {
 pub struct RenumberReport {
     pub name: String,
     pub execute: bool,
-    /// Books whose number and sort number would be set (and locked).
+    #[orca(description = "Books whose number and sort number would be set (and locked).")]
     pub planned: Vec<Renumber>,
-    /// Mis-numbered or unparseable books left alone, with the reason.
+    #[orca(description = "Mis-numbered or unparseable books left alone, with the reason.")]
     pub skipped: Vec<Skipped>,
-    /// Book ids updated (execute only).
+    #[orca(description = "Book ids updated (execute only).")]
     pub applied: Vec<String>,
     pub failed: Vec<Failure>,
 }
 
-/// **Fix issue numbering**: set each mis-numbered book's `number` and
-/// `numberSort` to the filename's issue number, with both locks so rescans
-/// keep them. Skips books already right, locked numbers (unless `force`),
-/// decimal and suffixed issues, volumes, unparseable files, and files that
-/// look like another series. Without `execute`, returns the plan.
-///
-/// `execute` applies the whole plan as computed when it runs, with no confirm
-/// list: every write is a locked metadata change, reversible by another write.
 #[orca_tool(
+    id = "01a267ec-44c7-7672-9508-cd3914c6dab4",
+    description = "**Fix issue numbering**: set each mis-numbered book's `number` and `numberSort` to the filename's issue number, with both locks so rescans keep them. Skips books already right, locked numbers (unless `force`), decimal and suffixed issues, volumes, unparseable files, and files that look like another series. Without `execute`, returns the plan. `execute` applies the whole plan as computed when it runs, with no confirm list: every write is a locked metadata change, reversible by another write.",
     domain = "komga",
     verb = "books.renumber",
     role = "admin",
@@ -242,35 +237,38 @@ async fn komga_books_renumber(args: RenumberArgs, ctx: &ToolCtx) -> Result<Renum
 
 #[orca_struct(args)]
 pub struct DedupeArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Komga library id.
+    #[orca(description = "Komga library id.")]
     #[arg(long)]
     pub library_id: Option<String>,
-    /// Komga series id.
+    #[orca(description = "Komga series id.")]
     #[arg(long)]
     pub series_id: Option<String>,
-    /// The library named `comics`.
+    #[orca(description = "The library named `comics`.")]
     #[arg(long)]
     #[serde(default)]
     pub all: bool,
-    /// Also delete every generic-named issue file
-    /// (`<Series> (YYYY) Volume NN Issue NNN`), even with no release-named twin.
+    #[orca(
+        description = "Also delete every generic-named issue file (`<Series> (YYYY) Volume NN Issue NNN`), even with no release-named twin."
+    )]
     #[arg(long)]
     #[serde(default)]
     pub purge_generic: bool,
-    /// Let execute delete an issue's last file (a purged generic with no
-    /// other copy). Omitted, those ids are dropped.
+    #[orca(
+        description = "Let execute delete an issue's last file (a purged generic with no other copy). Omitted, those ids are dropped."
+    )]
     #[arg(long)]
     #[serde(default)]
     pub allow_orphan: bool,
-    /// Book ids to delete, from the dry run's `delete_book_ids` (execute only).
-    /// Comma-separated on the CLI.
+    #[orca(
+        description = "Book ids to delete, from the dry run's `delete_book_ids` (execute only). Comma-separated on the CLI."
+    )]
     #[arg(long, value_delimiter = ',')]
     #[serde(default)]
     pub books: Vec<String>,
-    /// Apply. Omitted, returns the plan and deletes nothing.
+    #[orca(description = "Apply. Omitted, returns the plan and deletes nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -290,42 +288,33 @@ pub struct DedupeReport {
     pub execute: bool,
     pub purge_generic: bool,
     pub allow_orphan: bool,
-    /// Per number: the file kept (none when a purge empties it) and each file
-    /// deleted, with why and its size. `last_copy` deletes leave the issue
-    /// with no file.
+    #[orca(
+        description = "Per number: the file kept (none when a purge empties it) and each file deleted, with why and its size. `last_copy` deletes leave the issue with no file."
+    )]
     pub groups: Vec<DedupeGroup>,
-    /// Issues execute would leave with no file, for Mylar to re-acquire.
-    /// Empty without `allow_orphan`: last copies are then kept.
+    #[orca(
+        description = "Issues execute would leave with no file, for Mylar to re-acquire. Empty without `allow_orphan`: last copies are then kept."
+    )]
     pub orphaned: Vec<OrphanIssue>,
-    /// Every book id execute would delete; pass these as `books`. Without
-    /// `allow_orphan`, `last_copy` deletes are left out.
+    #[orca(
+        description = "Every book id execute would delete; pass these as `books`. Without `allow_orphan`, `last_copy` deletes are left out."
+    )]
     pub delete_book_ids: Vec<String>,
     pub delete_bytes: i64,
-    /// Scans run after deleting, per library touched.
+    #[orca(description = "Scans run after deleting, per library touched.")]
     pub scans: Vec<ScanTarget>,
-    /// Book ids whose file was deleted (execute only).
+    #[orca(description = "Book ids whose file was deleted (execute only).")]
     pub deleted: Vec<String>,
-    /// Confirmed ids left alone: no longer in the plan, or a last copy
-    /// without `allow_orphan`.
+    #[orca(
+        description = "Confirmed ids left alone: no longer in the plan, or a last copy without `allow_orphan`."
+    )]
     pub dropped: Vec<Dropped>,
     pub failed: Vec<Failure>,
 }
 
-/// **Remove duplicate files**: per series and issue number, keep one file —
-/// release-named over generic (Mylar tracks release names), then `(Digital)`
-/// over mobile/webrip, then cbz/cbr over pdf, then the larger — and delete the
-/// rest through Komga (`DELETE /books/{id}/file`). Files are paired only when
-/// their series parts agree; volumes only with volumes; soft-deleted or
-/// unreadable books, misfiled files, and guessed numbers never. `purge_generic`
-/// also deletes every generic-named issue file and lists the issues that
-/// leaves without a file; execute deletes such a last copy only with
-/// `allow_orphan`. After deleting, each library that lost a file gets
-/// `emptyTrashAfterScan` and a scan.
-///
-/// Without `execute`, returns the plan and deletes nothing. `execute` deletes
-/// only the `books` passed that are still in the plan; it does not re-check
-/// that the plan is otherwise unchanged.
 #[orca_tool(
+    id = "01a267ec-44c7-7843-93ed-1d66df49549c",
+    description = "**Remove duplicate files**: per series and issue number, keep one file — release-named over generic (Mylar tracks release names), then `(Digital)` over mobile/webrip, then cbz/cbr over pdf, then the larger — and delete the rest through Komga (`DELETE /books/{id}/file`). Files are paired only when their series parts agree; volumes only with volumes; soft-deleted or unreadable books, misfiled files, and guessed numbers never. `purge_generic` also deletes every generic-named issue file and lists the issues that leaves without a file; execute deletes such a last copy only with `allow_orphan`. After deleting, each library that lost a file gets `emptyTrashAfterScan` and a scan. Without `execute`, returns the plan and deletes nothing. `execute` deletes only the `books` passed that are still in the plan; it does not re-check that the plan is otherwise unchanged.",
     domain = "komga",
     verb = "books.dedupe",
     role = "admin",
@@ -507,17 +496,17 @@ async fn apply_dedupe<O: DedupeOps>(
 
 #[orca_struct(args)]
 pub struct ScanArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Komga library id. Omitted, the library named `comics`.
+    #[orca(description = "Komga library id. Omitted, the library named `comics`.")]
     #[arg(long)]
     pub library_id: Option<String>,
-    /// Re-read every file, not just changed ones.
+    #[orca(description = "Re-read every file, not just changed ones.")]
     #[arg(long)]
     #[serde(default)]
     pub deep: bool,
-    /// Apply. Omitted, names the libraries and scans nothing.
+    #[orca(description = "Apply. Omitted, names the libraries and scans nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -529,8 +518,9 @@ pub struct ScanTarget {
     pub library_id: String,
     pub library_name: String,
     pub deep: bool,
-    /// `emptyTrashAfterScan` is off and gets turned on first, so deleted
-    /// books do not linger.
+    #[orca(
+        description = "`emptyTrashAfterScan` is off and gets turned on first, so deleted books do not linger."
+    )]
     pub enable_empty_trash_after_scan: bool,
     pub triggered: bool,
 }
@@ -544,9 +534,9 @@ pub struct ScanReport {
     pub failed: Vec<Failure>,
 }
 
-/// **Scan a library** (`deep` re-reads every file). Komga queues the scan and
-/// returns at once. Without `execute`, names the libraries and scans nothing.
 #[orca_tool(
+    id = "01a267ec-44c7-75ae-ae42-7d1997985b83",
+    description = "**Scan a library** (`deep` re-reads every file). Komga queues the scan and returns at once. Without `execute`, names the libraries and scans nothing.",
     domain = "komga",
     verb = "library.scan",
     role = "admin",
@@ -600,36 +590,39 @@ fn non_empty(items: &[String]) -> Vec<String> {
 
 #[orca_struct(args)]
 pub struct ReadlistSyncArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
-    /// Readlist name; created when no readlist has it.
+    #[orca(description = "Readlist name; created when no readlist has it.")]
     #[arg(long)]
     pub readlist: String,
-    /// Entries in reading order: `<series>#<number>` (series name or id), or
-    /// a JSON object `{"series":..,"number":..}` / `{"book":"<id>"}`.
-    /// Repeatable.
+    #[orca(
+        description = "Entries in reading order: `<series>#<number>` (series name or id), or a JSON object `{\"series\":..,\"number\":..}` / `{\"book\":\"<id>\"}`. Repeatable."
+    )]
     #[arg(long = "entry", value_parser = readlist::parse_entry, action = clap::ArgAction::Append)]
     #[serde(default)]
     pub entries: Vec<ReadlistEntry>,
-    /// Readlist summary. Omitted, an existing summary is kept.
+    #[orca(description = "Readlist summary. Omitted, an existing summary is kept.")]
     #[arg(long)]
     pub summary: Option<String>,
-    /// Komga library id that series names resolve in. Omitted, the library
-    /// named `comics`.
+    #[orca(
+        description = "Komga library id that series names resolve in. Omitted, the library named `comics`."
+    )]
     #[arg(long)]
     pub library_id: Option<String>,
-    /// The dry run's `book_ids`, in order (execute only). Comma-separated on
-    /// the CLI.
+    #[orca(
+        description = "The dry run's `book_ids`, in order (execute only). Comma-separated on the CLI."
+    )]
     #[arg(long, value_delimiter = ',')]
     #[serde(default)]
     pub book_ids: Vec<String>,
-    /// The dry run's `diff.current`, in order (execute only; empty when it
-    /// planned a create). Comma-separated on the CLI.
+    #[orca(
+        description = "The dry run's `diff.current`, in order (execute only; empty when it planned a create). Comma-separated on the CLI."
+    )]
     #[arg(long, value_delimiter = ',')]
     #[serde(default)]
     pub expected_current: Vec<String>,
-    /// Apply. Omitted, returns the plan and changes nothing.
+    #[orca(description = "Apply. Omitted, returns the plan and changes nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -641,26 +634,21 @@ pub struct ReadlistSyncReport {
     pub name: String,
     pub readlist: String,
     pub execute: bool,
-    /// The readlist's books in order; pass these as `book_ids` to execute.
+    #[orca(description = "The readlist's books in order; pass these as `book_ids` to execute.")]
     pub book_ids: Vec<String>,
     pub resolved: Vec<ResolvedEntry>,
-    /// Entries matching no book, or more than one; execute refuses while any
-    /// remain.
+    #[orca(
+        description = "Entries matching no book, or more than one; execute refuses while any remain."
+    )]
     pub unresolved: Vec<UnresolvedEntry>,
     pub diff: ReadlistDiff,
-    /// Id of the readlist written (execute only).
+    #[orca(description = "Id of the readlist written (execute only).")]
     pub applied: Option<String>,
 }
 
-/// **Build an ordered readlist**: resolve each entry (series name or id plus
-/// issue number, or a book id) to one book, then create the readlist
-/// (`POST /readlists`) or replace its books in order (`PATCH /readlists/{id}`).
-/// An entry matching several books is reported with every candidate and never
-/// guessed. Without `execute`, returns the resolved order, the unresolved
-/// entries, and the diff against the existing readlist. `execute` needs the
-/// dry run's `book_ids` and `diff.current` unchanged and every entry
-/// resolved.
 #[orca_tool(
+    id = "01a267ec-44c7-7912-b6af-08910649fa27",
+    description = "**Build an ordered readlist**: resolve each entry (series name or id plus issue number, or a book id) to one book, then create the readlist (`POST /readlists`) or replace its books in order (`PATCH /readlists/{id}`). An entry matching several books is reported with every candidate and never guessed. Without `execute`, returns the resolved order, the unresolved entries, and the diff against the existing readlist. `execute` needs the dry run's `book_ids` and `diff.current` unchanged and every entry resolved.",
     domain = "komga",
     verb = "readlist.sync",
     role = "admin",
@@ -886,15 +874,20 @@ async fn apply_readlist<O: ReadlistOps>(
 
 #[orca_struct(args)]
 pub struct SeriesMetadataArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
     #[arg(long)]
     pub series_id: String,
 }
 
-/// Read a series' metadata and which fields are locked against rescans.
-#[orca_tool(domain = "komga", verb = "series.metadata", role = "read")]
+#[orca_tool(
+    id = "01a267ec-44c7-7887-97c5-b4edaab6db06",
+    domain = "komga",
+    verb = "series.metadata",
+    role = "read",
+    description = "Read a series' metadata and which fields are locked against rescans."
+)]
 async fn komga_series_metadata(
     args: SeriesMetadataArgs,
     _ctx: &ToolCtx,
@@ -905,7 +898,7 @@ async fn komga_series_metadata(
 
 #[orca_struct(args)]
 pub struct SeriesMetadataSetArgs {
-    /// Registered komga endpoint name.
+    #[orca(description = "Registered komga endpoint name.")]
     #[arg(long)]
     pub name: String,
     #[arg(long)]
@@ -914,14 +907,14 @@ pub struct SeriesMetadataSetArgs {
     pub title: Option<String>,
     #[arg(long)]
     pub title_sort: Option<String>,
-    /// `ENDED`, `ONGOING`, `ABANDONED` or `HIATUS`.
+    #[orca(description = "`ENDED`, `ONGOING`, `ABANDONED` or `HIATUS`.")]
     #[arg(long)]
     pub status: Option<String>,
     #[arg(long)]
     pub summary: Option<String>,
     #[arg(long)]
     pub publisher: Option<String>,
-    /// `LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `VERTICAL` or `WEBTOON`.
+    #[orca(description = "`LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`, `VERTICAL` or `WEBTOON`.")]
     #[arg(long)]
     pub reading_direction: Option<String>,
     #[arg(long)]
@@ -930,13 +923,13 @@ pub struct SeriesMetadataSetArgs {
     pub age_rating: Option<i32>,
     #[arg(long)]
     pub total_book_count: Option<i32>,
-    /// Replaces the whole genre list (repeatable).
+    #[orca(description = "Replaces the whole genre list (repeatable).")]
     #[arg(long = "genre")]
     pub genres: Option<Vec<String>>,
-    /// Replaces the whole tag list (repeatable).
+    #[orca(description = "Replaces the whole tag list (repeatable).")]
     #[arg(long = "tag")]
     pub tags: Option<Vec<String>>,
-    /// Apply. Omitted, reports the changes and writes nothing.
+    #[orca(description = "Apply. Omitted, reports the changes and writes nothing.")]
     #[arg(long)]
     #[serde(default)]
     pub execute: bool,
@@ -951,10 +944,9 @@ pub struct SeriesMetadataSetReport {
     pub metadata: SeriesMetadataView,
 }
 
-/// **Set series metadata.** Sends only the given fields that differ, each
-/// locked so a rescan keeps it, then reads back and fails unless every change
-/// took. Without `execute`, reports the changes and writes nothing.
 #[orca_tool(
+    id = "01a267ec-44c7-7ab2-8758-e2bcfde3e5d8",
+    description = "**Set series metadata.** Sends only the given fields that differ, each locked so a rescan keeps it, then reads back and fails unless every change took. Without `execute`, reports the changes and writes nothing.",
     domain = "komga",
     verb = "series.metadata_set",
     role = "admin",

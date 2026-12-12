@@ -9,8 +9,8 @@ use plugin_toolkit::serde_json;
 
 use crate::api::{Book, ReadList, Series};
 
-/// One readlist slot: a series (name or id) and issue number, or a book id.
 #[orca_struct]
+#[orca(description = "One readlist slot: a series (name or id) and issue number, or a book id.")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadlistEntry {
     #[serde(default)]
@@ -64,7 +64,7 @@ pub struct BookRef {
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedEntry {
-    /// 1-based position in the input.
+    #[orca(description = "1-based position in the input.")]
     pub position: usize,
     pub entry: String,
     pub book: BookRef,
@@ -76,25 +76,26 @@ pub struct UnresolvedEntry {
     pub position: usize,
     pub entry: String,
     pub error: String,
-    /// The matching books when more than one matched; none is picked.
+    #[orca(description = "The matching books when more than one matched; none is picked.")]
     pub candidates: Vec<BookRef>,
 }
 
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadlistDiff {
-    /// `create`, `update`, or `none`.
+    #[orca(description = "`create`, `update`, or `none`.")]
     pub action: String,
     pub readlist_id: Option<String>,
     pub added: Vec<String>,
     pub removed: Vec<String>,
-    /// Books kept in both lists but in a different relative order.
+    #[orca(description = "Books kept in both lists but in a different relative order.")]
     pub reordered: bool,
     pub summary_changed: bool,
-    /// The existing readlist is unordered; the write sets it ordered.
+    #[orca(description = "The existing readlist is unordered; the write sets it ordered.")]
     pub ordered_changed: bool,
-    /// The existing readlist's books as seen by this plan; pass them as
-    /// `expected_current` to execute.
+    #[orca(
+        description = "The existing readlist's books as seen by this plan; pass them as `expected_current` to execute."
+    )]
     pub current: Vec<String>,
 }
 

@@ -258,23 +258,24 @@ pub struct FileRef {
 pub struct Misnumbered {
     pub book_id: String,
     pub file: String,
-    /// Komga's number and sort number now.
+    #[orca(description = "Komga's number and sort number now.")]
     pub current_number: String,
     pub current_sort: f64,
-    /// The number the filename carries.
+    #[orca(description = "The number the filename carries.")]
     pub parsed_number: String,
     pub parsed_sort: f64,
-    /// Komga's number or sort number is locked.
+    #[orca(description = "Komga's number or sort number is locked.")]
     pub locked: bool,
-    /// Set when the number is left for a human: `decimal`, `suffixed`,
-    /// `ambiguous`, `facsimile`, `annual`, `series_number`.
+    #[orca(
+        description = "Set when the number is left for a human: `decimal`, `suffixed`, `ambiguous`, `facsimile`, `annual`, `series_number`."
+    )]
     pub edge: Option<String>,
 }
 
 #[orca_struct]
 #[derive(Debug, Clone, PartialEq)]
 pub struct DuplicateGroup {
-    /// The shared number; `v<N>` for collected-edition volumes.
+    #[orca(description = "The shared number; `v<N>` for collected-edition volumes.")]
     pub number: String,
     pub books: Vec<FileRef>,
 }
@@ -284,7 +285,7 @@ pub struct DuplicateGroup {
 pub struct Misfiled {
     pub book_id: String,
     pub file: String,
-    /// difflib-style ratio of the filename's series part to the series name.
+    #[orca(description = "difflib-style ratio of the filename's series part to the series name.")]
     pub similarity: f64,
 }
 
@@ -293,16 +294,17 @@ pub struct Misfiled {
 pub struct EdgeCase {
     pub book_id: String,
     pub file: String,
-    /// `volume`, `collected_edition` (a volume in a series of single issues),
-    /// or an issue edge: `decimal`, `suffixed`, `ambiguous`, `facsimile`,
-    /// `annual`, `series_number`.
+    #[orca(
+        description = "`volume`, `collected_edition` (a volume in a series of single issues), or an issue edge: `decimal`, `suffixed`, `ambiguous`, `facsimile`, `annual`, `series_number`."
+    )]
     pub kind: String,
     pub parsed_number: String,
 }
 
-/// A book Komga lists but cannot serve: soft-deleted (file gone) or not
-/// `READY`. Left out of every plan.
 #[orca_struct]
+#[orca(
+    description = "A book Komga lists but cannot serve: soft-deleted (file gone) or not `READY`. Left out of every plan."
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unavailable {
     pub book_id: String,
@@ -330,8 +332,9 @@ pub struct SeriesAudit {
     pub unparseable: Vec<FileRef>,
     pub edge_cases: Vec<EdgeCase>,
     pub unavailable: Vec<Unavailable>,
-    /// Issue numbers missing between #1 (or the first issue, when it is past
-    /// #5) and the highest.
+    #[orca(
+        description = "Issue numbers missing between #1 (or the first issue, when it is past #5) and the highest."
+    )]
     pub gaps: Vec<IssueRange>,
 }
 
@@ -355,7 +358,7 @@ pub struct AuditSummary {
     pub books: usize,
     pub misnumbered_books: usize,
     pub misnumbered_series: usize,
-    /// Mis-numbered books `komga.books.renumber` would fix without `force`.
+    #[orca(description = "Mis-numbered books `komga.books.renumber` would fix without `force`.")]
     pub renumberable_books: usize,
     pub duplicate_numbers: usize,
     pub duplicate_series: usize,
@@ -394,7 +397,7 @@ pub struct LibraryAudit {
     pub library_id: String,
     pub library_name: String,
     pub summary: AuditSummary,
-    /// Series with at least one finding.
+    #[orca(description = "Series with at least one finding.")]
     pub series: Vec<SeriesAudit>,
 }
 
@@ -404,13 +407,14 @@ pub struct AuditReport {
     pub name: String,
     pub summary: AuditSummary,
     pub libraries: Vec<LibraryAudit>,
-    /// Known jumps whose series id matched no series in this audit's scope;
-    /// a scoped audit (one library or series) lists ids outside it.
+    #[orca(
+        description = "Known jumps whose series id matched no series in this audit's scope; a scoped audit (one library or series) lists ids outside it."
+    )]
     pub unmatched_known_jumps: Vec<KnownJump>,
 }
 
-/// Issue numbers a series never published, excluded from its gaps.
 #[orca_struct]
+#[orca(description = "Issue numbers a series never published, excluded from its gaps.")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnownJump {
     pub series_id: String,
@@ -603,9 +607,9 @@ pub struct Renumber {
     pub file: String,
     pub current_number: String,
     pub current_sort: f64,
-    /// Written as `number` with `numberLock`.
+    #[orca(description = "Written as `number` with `numberLock`.")]
     pub number: String,
-    /// Written as `numberSort` with `numberSortLock`.
+    #[orca(description = "Written as `numberSort` with `numberSortLock`.")]
     pub number_sort: f64,
 }
 
@@ -693,9 +697,11 @@ pub struct DedupeLoser {
     pub book_id: String,
     pub file: String,
     pub size_bytes: i64,
-    /// Why the kept file wins over this one.
+    #[orca(description = "Why the kept file wins over this one.")]
     pub reason: String,
-    /// Deleting it leaves the issue with no file; execute needs `allow_orphan`.
+    #[orca(
+        description = "Deleting it leaves the issue with no file; execute needs `allow_orphan`."
+    )]
     pub last_copy: bool,
 }
 
@@ -705,23 +711,23 @@ pub struct DedupeGroup {
     pub library_id: String,
     pub series_id: String,
     pub series_name: String,
-    /// The shared number; `v<N>` for volumes.
+    #[orca(description = "The shared number; `v<N>` for volumes.")]
     pub number: String,
-    /// `None` when a generic purge empties the group.
+    #[orca(description = "`None` when a generic purge empties the group.")]
     pub keep: Option<FileRef>,
-    /// With no `keep`, an available file carrying this number that dedupe
-    /// never pairs (a facsimile, a guessed number). Informational only: it may
-    /// be another issue, so the deletes stay `last_copy`.
+    #[orca(
+        description = "With no `keep`, an available file carrying this number that dedupe never pairs (a facsimile, a guessed number). Informational only: it may be another issue, so the deletes stay `last_copy`."
+    )]
     pub kept_elsewhere: Option<FileRef>,
     pub delete: Vec<DedupeLoser>,
 }
 
-/// An issue a generic purge leaves with no file, for Mylar to re-acquire.
 #[orca_struct]
+#[orca(description = "An issue a generic purge leaves with no file, for Mylar to re-acquire.")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct OrphanIssue {
     pub series_id: String,
-    /// Series name without its `(YYYY)`.
+    #[orca(description = "Series name without its `(YYYY)`.")]
     pub series: String,
     pub year: Option<i32>,
     pub issue_number: String,
