@@ -19,5 +19,5 @@ fn main() -> plugin_toolkit::anyhow::Result<()> {
         .version(env!("CARGO_PKG_VERSION"))
         .service(KomgaBackend::new("komga"))
         .tools(["komga."])
-        .serve()
+        .serve(&plugin_toolkit::tool_registry::INVENTORY_DISPATCHER)
 }
