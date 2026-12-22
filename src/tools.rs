@@ -1421,12 +1421,21 @@ mod tests {
             "komga.library.scan",
             "komga.readlist.sync",
         ];
-        let gated: Vec<&str> = plugin_toolkit::dispatch::execute_gated_names()
+        let gated: Vec<&str> = plugin_toolkit::tool_registry::registered_tools()
+            .iter()
+            .filter(|t| t.execute_gated())
+            .map(|t| t.name())
+            .collect::<Vec<_>>()
             .into_iter()
             .filter(|n| OWN.contains(n))
             .collect();
         assert!(gated.is_empty(), "{gated:?}");
-        let role = |n| plugin_toolkit::dispatch::required_role(n);
+        let role = |n: &str| {
+            plugin_toolkit::tool_registry::registered_tools()
+                .iter()
+                .find(|t| t.name() == n)
+                .map(|t| t.required_role())
+        };
         assert_eq!(role("komga.library.audit"), Some("read"));
         for n in [
             "komga.books.renumber",
