@@ -25,7 +25,7 @@ path = "src/main.rs"
 [dependencies]
 # Tracks orca feat/media-seam-verbs (orca#270) for the extended MediaBackend
 # seam; flip back to a registry release once that merges.
-plugin-toolkit = { git = "https://github.com/argyle-labs/orca", branch = "feat/media-seam-verbs", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "delegated-http"] }
+plugin-toolkit = { version = "=0.2.9-rc.12.media-seam.1", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "delegated-http"] }
 
 # Names the generated client's own crate-root paths: the codegen rewrites
 # serde/serde_json/reqwest/progenitor_client to `::plugin_toolkit::*`, but emits
@@ -36,7 +36,7 @@ tokio    = { version = "1", features = ["macros", "rt-multi-thread"] }
 tempfile = "3"
 
 [build-dependencies]
-plugin-toolkit-build = { version = "0.2.9-rc.11", registry = "gitea", package = "orca-plugin-toolkit-build" }
+plugin-toolkit-build = { version = "=0.2.9-rc.12.media-seam.1", registry = "gitea", package = "orca-plugin-toolkit-build" }
 
 [lints.clippy]
 let_underscore_must_use = "deny"
