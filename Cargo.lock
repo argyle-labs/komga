@@ -297,7 +297,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -999,9 +999,8 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "orca-acquisition"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "ce5eefb2653dc1aaa9ce1d587ee922abf5c18d0ab5b6984b66ceb5417c25c55b"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-contract",
  "schemars 1.2.1",
@@ -1012,16 +1011,15 @@ dependencies = [
 
 [[package]]
 name = "orca-contract"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "e9a3a66f39a58e50065110e871ae844e3d63142e6f6e9f1c715b89589e4dff87"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
  "include_dir",
- "orca-derive",
+ "orca-derive 0.2.1-rc.21",
  "orca-env",
- "orca-utils",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1030,13 +1028,12 @@ dependencies = [
 
 [[package]]
 name = "orca-deploy-target"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "ac7aca928f08d629b447f5a89c2082c3cdcd57642b9e1154cdc361c5ede4e4cb"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "async-trait",
- "orca-plugin-abi",
- "orca-utils",
+ "orca-plugin-abi 0.2.1-rc.21",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1046,11 +1043,22 @@ dependencies = [
 
 [[package]]
 name = "orca-derive"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+dependencies = [
+ "orca-derive-support 0.2.1-rc.21",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "orca-derive"
 version = "0.2.9-rc.11"
 source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
 checksum = "f13065de5687d4787c489f819c6e2b99478a98ab4f2dec8cb720ed1fbcdcc8ad"
 dependencies = [
- "orca-derive-support",
+ "orca-derive-support 0.2.9-rc.11",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -1058,14 +1066,24 @@ dependencies = [
 
 [[package]]
 name = "orca-derive-resource"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "c4551b47212f658f280f01a149893b8aec0c6b0776153c16d1276fdbff05ccdc"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
- "orca-derive-support",
+ "orca-derive-support 0.2.1-rc.21",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "orca-derive-support"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "toml",
 ]
 
 [[package]]
@@ -1082,12 +1100,11 @@ dependencies = [
 
 [[package]]
 name = "orca-derive-tool"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "60b136d559449b0174ad6afe6fd5eaf59e21fc7b7e8cef623b2f7f3a1f5c8c48"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
- "orca-derive-support",
- "orca-verb-shape",
+ "orca-derive-support 0.2.1-rc.21",
+ "orca-verb-shape 0.2.1-rc.21",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -1095,29 +1112,27 @@ dependencies = [
 
 [[package]]
 name = "orca-env"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "701d0dc7aec257943e46f79a8b90663f957e2aed9ca9fd534cc9f08b9cbefe04"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
- "orca-utils",
+ "orca-utils 0.2.1-rc.21",
 ]
 
 [[package]]
 name = "orca-macro-runtime"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "27bc688b7e193efa6424675f727a74cad579884b0d56f933c4bd07e1dde4e885"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
  "clap",
  "inventory",
  "orca-contract",
- "orca-derive",
+ "orca-derive 0.2.1-rc.21",
  "orca-derive-resource",
  "orca-derive-tool",
  "orca-tool-registry",
- "orca-utils",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1126,13 +1141,12 @@ dependencies = [
 
 [[package]]
 name = "orca-media"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "b276bf7287e0c4340f3b96fc2ee399c2feb2cb9e6dabd54e1e5d3b0551cd5718"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "num-traits",
- "orca-derive",
- "orca-utils",
+ "orca-derive 0.2.1-rc.21",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1150,13 +1164,22 @@ dependencies = [
  "indexmap",
  "oas3",
  "openapiv3",
- "orca-plugin-abi",
- "orca-plugin-proto",
- "orca-utils",
+ "orca-plugin-abi 0.2.9-rc.11",
+ "orca-plugin-proto 0.2.9-rc.11",
+ "orca-utils 0.2.9-rc.11",
  "reqwest",
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "orca-plugin-abi"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+dependencies = [
+ "schemars 1.2.1",
+ "serde",
 ]
 
 [[package]]
@@ -1171,11 +1194,22 @@ dependencies = [
 
 [[package]]
 name = "orca-plugin-proto"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+dependencies = [
+ "orca-plugin-abi 0.2.1-rc.21",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "orca-plugin-proto"
 version = "0.2.9-rc.11"
 source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
 checksum = "a092937c4b0f0f8ed9618ab3d56cecd16a312cab4c3f260e207d4c5967f4c70d"
 dependencies = [
- "orca-plugin-abi",
+ "orca-plugin-abi 0.2.9-rc.11",
  "serde",
  "serde_json",
  "thiserror 2.0.18",
@@ -1183,9 +1217,8 @@ dependencies = [
 
 [[package]]
 name = "orca-plugin-toolkit"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "d688da7348778ecdd3b73d79bb649466278a63e779cae88b5f1a794ea9fdbb58"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1196,17 +1229,17 @@ dependencies = [
  "orca-acquisition",
  "orca-contract",
  "orca-deploy-target",
- "orca-derive",
+ "orca-derive 0.2.1-rc.21",
  "orca-derive-resource",
  "orca-derive-tool",
  "orca-macro-runtime",
  "orca-media",
- "orca-plugin-abi",
- "orca-plugin-proto",
+ "orca-plugin-abi 0.2.1-rc.21",
+ "orca-plugin-proto 0.2.1-rc.21",
  "orca-service",
  "orca-storage",
  "orca-tool-registry",
- "orca-utils",
+ "orca-utils 0.2.1-rc.21",
  "regress",
  "rustix",
  "schemars 1.2.1",
@@ -1229,11 +1262,11 @@ dependencies = [
  "graphql_client_codegen",
  "heck",
  "openapiv3",
- "orca-derive-support",
+ "orca-derive-support 0.2.9-rc.11",
  "orca-openapi",
- "orca-plugin-proto",
- "orca-utils",
- "orca-verb-shape",
+ "orca-plugin-proto 0.2.9-rc.11",
+ "orca-utils 0.2.9-rc.11",
+ "orca-verb-shape 0.2.9-rc.11",
  "prettyplease",
  "proc-macro2",
  "progenitor",
@@ -1246,14 +1279,13 @@ dependencies = [
 
 [[package]]
 name = "orca-service"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "afcf722e2823612035e7ac8b7650625983538a21528d24a0ebc5b12a24c6f6ae"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-contract",
  "orca-deploy-target",
- "orca-derive",
- "orca-utils",
+ "orca-derive 0.2.1-rc.21",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1262,12 +1294,11 @@ dependencies = [
 
 [[package]]
 name = "orca-storage"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "17d016d1677e2c816a39724de6a5ed545798c67e743d6fff16292107e784b43a"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
- "orca-derive",
- "orca-utils",
+ "orca-derive 0.2.1-rc.21",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1276,22 +1307,50 @@ dependencies = [
 
 [[package]]
 name = "orca-tool-registry"
-version = "0.2.9-rc.11"
-source = "sparse+https://gitea.scottkey.me/api/packages/argyle-labs/cargo/"
-checksum = "6fb4031e30d44081407b7e07eae0d08908f788d72f3b8326a461f38bccad5f42"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "clap",
  "futures",
  "inventory",
  "orca-contract",
- "orca-plugin-abi",
- "orca-utils",
+ "orca-plugin-abi 0.2.1-rc.21",
+ "orca-utils 0.2.1-rc.21",
  "schemars 1.2.1",
  "serde",
  "serde_json",
  "serde_path_to_error",
  "tracing",
+]
+
+[[package]]
+name = "orca-utils"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+dependencies = [
+ "anyhow",
+ "base64",
+ "libc",
+ "nix",
+ "orca-derive 0.2.1-rc.21",
+ "rand",
+ "regex-lite",
+ "rustix",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "sysinfo",
+ "tempfile",
+ "thiserror 2.0.18",
+ "time",
+ "tokio",
+ "tracing",
+ "urlencoding",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -1304,9 +1363,8 @@ dependencies = [
  "base64",
  "libc",
  "nix",
- "orca-derive",
+ "orca-derive 0.2.9-rc.11",
  "rand",
- "regex-lite",
  "rustix",
  "schemars 1.2.1",
  "serde",
@@ -1317,12 +1375,16 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "time",
- "tokio",
  "tracing",
  "urlencoding",
  "uuid",
  "zeroize",
 ]
+
+[[package]]
+name = "orca-verb-shape"
+version = "0.2.1-rc.21"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 
 [[package]]
 name = "orca-verb-shape"
@@ -1645,7 +1707,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1700,7 +1762,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2112,7 +2174,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2681,7 +2743,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

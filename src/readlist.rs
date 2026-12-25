@@ -1,4 +1,4 @@
-//! `komga.readlist.sync` planning: resolve an ordered entry list to book ids
+//! Readlist planning: resolve an ordered entry list to book ids
 //! and diff it against the existing readlist. Pure over fetched Komga
 //! records, so every rule is testable without a server.
 
@@ -161,7 +161,7 @@ fn numeric(s: &str) -> Option<String> {
 }
 
 /// `"001"` equals `"1"`; non-numeric issues compare as text.
-fn same_number(a: &str, b: &str) -> bool {
+pub(crate) fn same_number(a: &str, b: &str) -> bool {
     let (a, b) = (a.trim(), b.trim());
     match (numeric(a), numeric(b)) {
         (Some(x), Some(y)) => x == y,
@@ -375,6 +375,8 @@ mod tests {
             url: format!("/comics/{id}.cbz"),
             size_bytes: 1,
             metadata: BookMetadata {
+                title: String::new(),
+                isbn: String::new(),
                 number: number.into(),
                 number_sort: 0.0,
                 number_lock: false,

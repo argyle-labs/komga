@@ -10,12 +10,15 @@ use crate::komga_api::{types, ByteStream, Client, Error, ResponseValue};
 
 pub struct Komga {
     api: Client,
+    base_url: String,
 }
 
 #[derive(Debug, Clone)]
 pub struct Library {
     pub id: String,
     pub name: String,
+    /// Library folder inside Komga's container.
+    pub root: String,
     pub empty_trash_after_scan: bool,
 }
 
@@ -35,6 +38,8 @@ pub struct SeriesMetadata {
 
 #[derive(Debug, Clone)]
 pub struct BookMetadata {
+    pub title: String,
+    pub isbn: String,
     pub number: String,
     pub number_sort: f64,
     pub number_lock: bool,
@@ -58,6 +63,16 @@ pub struct Book {
 #[derive(Debug, Clone)]
 pub struct Media {
     pub status: String,
+}
+
+impl Series {
+    /// Metadata title when set, else the folder name.
+    pub fn title(&self) -> &str {
+        match self.metadata.title.trim() {
+            "" => &self.name,
+            t => t,
+        }
+    }
 }
 
 impl Book {
@@ -89,6 +104,7 @@ impl From<types::LibraryDto> for Library {
         Self {
             id: l.id,
             name: l.name,
+            root: l.root,
             empty_trash_after_scan: l.empty_trash_after_scan,
         }
     }
@@ -115,6 +131,8 @@ impl From<types::BookDto> for Book {
             url: b.url,
             size_bytes: b.size_bytes,
             metadata: BookMetadata {
+                title: b.metadata.title,
+                isbn: b.metadata.isbn,
                 number: b.metadata.number,
                 number_sort: widen(b.metadata.number_sort),
                 number_lock: b.metadata.number_lock,
@@ -341,7 +359,12 @@ impl Komga {
     pub fn new(base_url: &str, api_key: &str, insecure: bool) -> Result<Self> {
         Ok(Self {
             api: Client::new(base_url, api_key, insecure)?,
+            base_url: base_url.trim_end_matches('/').to_string(),
         })
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
     }
 
     pub async fn libraries(&self) -> Result<Vec<Library>> {
@@ -713,6 +736,8 @@ mod tests {
             url: "/x/a.cbz".into(),
             size_bytes: 0,
             metadata: BookMetadata {
+                title: String::new(),
+                isbn: String::new(),
                 number: "1".into(),
                 number_sort: 1.0,
                 number_lock: false,
@@ -781,6 +806,8 @@ mod tests {
             url: "/data/media/comics/Saga (2012)/Saga 03 (2012).cbz".into(),
             size_bytes: 42,
             metadata: BookMetadata {
+                title: String::new(),
+                isbn: String::new(),
                 number: "1".into(),
                 number_sort: 1.0,
                 number_lock: false,
