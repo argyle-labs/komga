@@ -1,10 +1,10 @@
-//! Library analysis and the plans built from it: `komga.library.audit`,
-//! `komga.books.renumber`, `komga.books.dedupe`. Pure over fetched Komga
-//! records, so every rule is testable without a server.
+//! Library analysis and the plans built from it: series audit, renumber and
+//! dedupe. Pure over fetched Komga records, so every rule is testable without a server.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use plugin_toolkit::media::{NumberRange, SeriesGapReport};
 use plugin_toolkit::prelude::*;
 
 use crate::api::{Book, Library, Series};
@@ -358,7 +358,7 @@ pub struct AuditSummary {
     pub books: usize,
     pub misnumbered_books: usize,
     pub misnumbered_series: usize,
-    #[orca(description = "Mis-numbered books `komga.books.renumber` would fix without `force`.")]
+    #[orca(description = "Mis-numbered books renumber would fix without `force`.")]
     pub renumberable_books: usize,
     pub duplicate_numbers: usize,
     pub duplicate_series: usize,
@@ -597,6 +597,42 @@ fn audit_series(v: &SeriesView<'_>, skip: &[IssueRange]) -> SeriesAudit {
     a
 }
 
+/// Sequence gaps per series from filename-parsed issue numbers: Komga numbers
+/// books by sort order, so its own numbers would hide the gaps.
+pub fn gap_reports(data: &[LibraryData], only: Option<&str>) -> Vec<SeriesGapReport> {
+    let mut out = Vec::new();
+    for lib in data {
+        for v in views(lib) {
+            if let Some(want) = only {
+                let want = want.trim();
+                if !v.series.name.trim().eq_ignore_ascii_case(want)
+                    && !v.series.metadata.title.trim().eq_ignore_ascii_case(want)
+                {
+                    continue;
+                }
+            }
+            let a = audit_series(&v, &[]);
+            let missing: Vec<NumberRange> = a
+                .gaps
+                .iter()
+                .map(|r| NumberRange {
+                    from: r.from,
+                    to: r.to,
+                })
+                .collect();
+            out.push(SeriesGapReport {
+                series: v.series.title().to_string(),
+                entries: v.entries.len(),
+                missing_count: a.gaps.iter().map(|r| (r.to - r.from + 1) as usize).sum(),
+                complete: missing.is_empty(),
+                missing,
+                unnumbered: a.unparseable.into_iter().map(|f| f.file).collect(),
+            });
+        }
+    }
+    out
+}
+
 // ── renumber ───────────────────────────────────────────────────────────────
 
 #[orca_struct]
@@ -641,6 +677,16 @@ fn renumber_skip(e: &Entry<'_>, force: bool) -> Option<Option<String>> {
             Edge::SeriesNumber => "the only number is part of the series name",
         };
         return Some(Some(format!("{why} ({})", p.label)));
+    }
+    if p.number < 0.0 {
+        return Some(Some(format!("negative issue number ({})", p.label)));
+    }
+    // `Avengers 022 2013`: the trailing year parses as the issue.
+    if !p.sole_number && (1900.0..2100.0).contains(&p.number) && p.number.fract() == 0.0 {
+        return Some(Some(format!(
+            "number {} looks like a year after another number",
+            p.label
+        )));
     }
     if let Some(sim) = e.misfiled {
         return Some(Some(format!(
@@ -921,6 +967,8 @@ mod tests {
             url: format!("/data/media/comics/x/{file}"),
             size_bytes: size,
             metadata: BookMetadata {
+                title: String::new(),
+                isbn: String::new(),
                 number: crate::parse::canonical(sort),
                 number_sort: sort,
                 number_lock: false,
@@ -938,6 +986,7 @@ mod tests {
             library: Library {
                 id: "L1".into(),
                 name: "comics".into(),
+                root: "/comics".into(),
                 empty_trash_after_scan: true,
             },
             series: series

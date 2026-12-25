@@ -17,13 +17,15 @@ crate-type = ["rlib"]
 name = "komga"
 path = "src/main.rs"
 
-# komga registers a ServiceBackend plus its `komga.` endpoint and library
+# komga registers a ServiceBackend, its media facet and its `komga.` endpoint
 # tools over the orca socket, reaching orca through plugin-toolkit alone.
 # `delegated-http` sends every Komga request through orca's `http.request`
 # capability, so no reqwest/rustls is linked; `tools` + `db` carry the
 # `#[orca_tool]` and `#[endpoint_resource]` surface.
 [dependencies]
-plugin-toolkit = { version = "0.2.9-rc.11", registry = "gitea", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "delegated-http"] }
+# Tracks orca feat/media-seam-verbs (orca#270) for the extended MediaBackend
+# seam; flip back to a registry release once that merges.
+plugin-toolkit = { git = "ssh://git@github.com/argyle-labs/orca.git", branch = "feat/media-seam-verbs", package = "orca-plugin-toolkit", default-features = false, features = ["tools", "db", "delegated-http"] }
 
 # Names the generated client's own crate-root paths: the codegen rewrites
 # serde/serde_json/reqwest/progenitor_client to `::plugin_toolkit::*`, but emits

@@ -1,15 +1,15 @@
 //! komga service backend — Comics/manga server.
 //!
 //! Implements `ServiceBackend` so the generic `service.*` tools
-//! (deploy/backup/restore/configure/status/connect/sync) drive komga,
-//! alongside the `komga.` library audit/renumber/dedupe/scan and readlist tools in
-//! [`tools`]. The only orca dep is `plugin-toolkit`. See
+//! (deploy/backup/restore/configure/status/connect/sync) drive komga, and the
+//! generic `MediaBackend` seam ([`media`]) for every library verb. The only orca dep is `plugin-toolkit`. See
 //! orca/docs/PLUGIN-PROGRAM.md.
 #![allow(clippy::disallowed_types)]
 
 pub mod api;
 pub mod audit;
 pub mod execute;
+pub mod media;
 pub mod operations;
 pub mod parse;
 pub mod readlist;
