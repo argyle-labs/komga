@@ -297,7 +297,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1000,7 +1000,7 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 [[package]]
 name = "orca-acquisition"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-contract",
  "schemars 1.2.1",
@@ -1012,7 +1012,7 @@ dependencies = [
 [[package]]
 name = "orca-contract"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1029,7 +1029,7 @@ dependencies = [
 [[package]]
 name = "orca-deploy-target"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "async-trait",
  "orca-plugin-abi 0.2.1-rc.21",
@@ -1044,7 +1044,7 @@ dependencies = [
 [[package]]
 name = "orca-derive"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-derive-support 0.2.1-rc.21",
  "proc-macro2",
@@ -1067,7 +1067,7 @@ dependencies = [
 [[package]]
 name = "orca-derive-resource"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-derive-support 0.2.1-rc.21",
  "proc-macro2",
@@ -1078,7 +1078,7 @@ dependencies = [
 [[package]]
 name = "orca-derive-support"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1101,7 +1101,7 @@ dependencies = [
 [[package]]
 name = "orca-derive-tool"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-derive-support 0.2.1-rc.21",
  "orca-verb-shape 0.2.1-rc.21",
@@ -1113,7 +1113,7 @@ dependencies = [
 [[package]]
 name = "orca-env"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-utils 0.2.1-rc.21",
 ]
@@ -1121,7 +1121,7 @@ dependencies = [
 [[package]]
 name = "orca-macro-runtime"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1142,7 +1142,7 @@ dependencies = [
 [[package]]
 name = "orca-media"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "num-traits",
  "orca-derive 0.2.1-rc.21",
@@ -1176,7 +1176,7 @@ dependencies = [
 [[package]]
 name = "orca-plugin-abi"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "schemars 1.2.1",
  "serde",
@@ -1195,7 +1195,7 @@ dependencies = [
 [[package]]
 name = "orca-plugin-proto"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-plugin-abi 0.2.1-rc.21",
  "serde",
@@ -1218,7 +1218,7 @@ dependencies = [
 [[package]]
 name = "orca-plugin-toolkit"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1280,7 +1280,7 @@ dependencies = [
 [[package]]
 name = "orca-service"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-contract",
  "orca-deploy-target",
@@ -1295,7 +1295,7 @@ dependencies = [
 [[package]]
 name = "orca-storage"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "orca-derive 0.2.1-rc.21",
  "orca-utils 0.2.1-rc.21",
@@ -1308,7 +1308,7 @@ dependencies = [
 [[package]]
 name = "orca-tool-registry"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "clap",
@@ -1327,7 +1327,7 @@ dependencies = [
 [[package]]
 name = "orca-utils"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 dependencies = [
  "anyhow",
  "base64",
@@ -1384,7 +1384,7 @@ dependencies = [
 [[package]]
 name = "orca-verb-shape"
 version = "0.2.1-rc.21"
-source = "git+ssh://git@github.com/argyle-labs/orca.git?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
+source = "git+https://github.com/argyle-labs/orca?branch=feat%2Fmedia-seam-verbs#1163e9c0503ec61316d8b138bc79fae99018eb9f"
 
 [[package]]
 name = "orca-verb-shape"
@@ -1707,7 +1707,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1762,7 +1762,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2174,7 +2174,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2743,7 +2743,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
