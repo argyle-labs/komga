@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use plugin_toolkit::media::{
     Capability, Collection, CollectionKind, CollectionQuery, CollectionSet, DedupeRequest,
     LibraryEntry, LibraryState, MaintenanceChange, MaintenanceReport, MediaBackend, MediaError,
-    MediaIdentity, MediaMutation, MediaType, MediaUnit, MediaUrl, Metadata, MetadataSet,
-    RenumberRequest, RescanTarget, ScanRequest, Scope, SeriesAuditRequest, SeriesGapReport,
+    MediaIdentity, MediaMutation, MediaScanRequest, MediaType, MediaUnit, MediaUrl, Metadata,
+    MetadataSet, RenumberRequest, RescanTarget, Scope, SeriesAuditRequest, SeriesGapReport,
     SeriesRef, Source, SourceKind,
 };
 use plugin_toolkit::prelude::*;
@@ -78,7 +78,7 @@ impl MediaBackend for KomgaMedia {
     async fn rescan(&self, target: &RescanTarget) -> Result<MediaMutation, MediaError> {
         rescan(&self.connect().await?, target).await
     }
-    async fn scan(&self, req: &ScanRequest) -> Result<MediaMutation, MediaError> {
+    async fn scan(&self, req: &MediaScanRequest) -> Result<MediaMutation, MediaError> {
         scan(&self.connect().await?, req).await
     }
     async fn collection_get(&self, query: &CollectionQuery) -> Result<Vec<Collection>, MediaError> {
@@ -304,7 +304,7 @@ async fn scan_libraries(
     })
 }
 
-pub async fn scan(k: &Komga, req: &ScanRequest) -> Result<MediaMutation, MediaError> {
+pub async fn scan(k: &Komga, req: &MediaScanRequest) -> Result<MediaMutation, MediaError> {
     let libs = scan_targets(k, &req.scope).await?;
     scan_libraries(k, &libs, req.dry_run).await
 }
@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn scan_dry_run_names_libraries_and_execute_scans_shallow() {
-        let req = |dry_run| ScanRequest {
+        let req = |dry_run| MediaScanRequest {
             scope: Scope::All,
             dry_run,
         };
@@ -1077,7 +1077,7 @@ mod tests {
     #[test]
     fn scan_path_and_rescan_resolve_the_holding_library() {
         let calls = serve(|| {
-            let req = ScanRequest {
+            let req = MediaScanRequest {
                 scope: Scope::Path("/data/manga/Berserk".into()),
                 dry_run: false,
             };
@@ -1090,7 +1090,7 @@ mod tests {
                 title: None,
             };
             block(rescan(&komga(), &target)).unwrap();
-            let far = ScanRequest {
+            let far = MediaScanRequest {
                 scope: Scope::Path("/data/comicsx".into()),
                 dry_run: false,
             };
