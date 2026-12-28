@@ -9,9 +9,8 @@ use plugin_toolkit::serde_json;
 
 use crate::api::{Book, ReadList, Series};
 
-#[orca_struct]
+#[orca_struct(eq)]
 #[orca(description = "One readlist slot: a series (name or id) and issue number, or a book id.")]
-#[derive(PartialEq, Eq)]
 pub struct ReadlistEntry {
     #[serde(default)]
     pub series: Option<String>,
@@ -51,8 +50,7 @@ pub fn parse_entry(s: &str) -> std::result::Result<ReadlistEntry, String> {
     }
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct BookRef {
     pub book_id: String,
     pub series_id: String,
@@ -61,8 +59,7 @@ pub struct BookRef {
     pub file: String,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ResolvedEntry {
     #[orca(description = "1-based position in the input.")]
     pub position: usize,
@@ -70,8 +67,7 @@ pub struct ResolvedEntry {
     pub book: BookRef,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct UnresolvedEntry {
     pub position: usize,
     pub entry: String,
@@ -80,8 +76,7 @@ pub struct UnresolvedEntry {
     pub candidates: Vec<BookRef>,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct ReadlistDiff {
     #[orca(description = "`create`, `update`, or `none`.")]
     pub action: String,

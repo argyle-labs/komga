@@ -313,8 +313,7 @@ pub struct Unavailable {
     pub media_status: String,
 }
 
-#[orca_struct]
-#[derive(PartialEq, Eq)]
+#[orca_struct(eq)]
 pub struct IssueRange {
     pub from: i64,
     pub to: i64,
@@ -350,8 +349,7 @@ impl SeriesAudit {
     }
 }
 
-#[orca_struct]
-#[derive(Default, PartialEq, Eq)]
+#[orca_struct(eq, default)]
 pub struct AuditSummary {
     pub libraries: usize,
     pub series: usize,
@@ -413,9 +411,8 @@ pub struct AuditReport {
     pub unmatched_known_jumps: Vec<KnownJump>,
 }
 
-#[orca_struct]
+#[orca_struct(eq)]
 #[orca(description = "Issue numbers a series never published, excluded from its gaps.")]
-#[derive(PartialEq, Eq)]
 pub struct KnownJump {
     pub series_id: String,
     pub from: i64,
