@@ -305,7 +305,7 @@ pub struct EdgeCase {
 #[orca(
     description = "A book Komga lists but cannot serve: soft-deleted (file gone) or not `READY`. Left out of every plan."
 )]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct Unavailable {
     pub book_id: String,
     pub file: String,
