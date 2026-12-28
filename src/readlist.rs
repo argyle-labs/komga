@@ -11,7 +11,7 @@ use crate::api::{Book, ReadList, Series};
 
 #[orca_struct]
 #[orca(description = "One readlist slot: a series (name or id) and issue number, or a book id.")]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ReadlistEntry {
     #[serde(default)]
     pub series: Option<String>,
@@ -52,7 +52,7 @@ pub fn parse_entry(s: &str) -> std::result::Result<ReadlistEntry, String> {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct BookRef {
     pub book_id: String,
     pub series_id: String,
@@ -62,7 +62,7 @@ pub struct BookRef {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ResolvedEntry {
     #[orca(description = "1-based position in the input.")]
     pub position: usize,
@@ -71,7 +71,7 @@ pub struct ResolvedEntry {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct UnresolvedEntry {
     pub position: usize,
     pub entry: String,
@@ -81,7 +81,7 @@ pub struct UnresolvedEntry {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ReadlistDiff {
     #[orca(description = "`create`, `update`, or `none`.")]
     pub action: String,

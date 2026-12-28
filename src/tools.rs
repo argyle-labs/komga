@@ -83,14 +83,14 @@ pub(crate) async fn collect(
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct Failure {
     pub id: String,
     pub error: String,
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct Dropped {
     pub id: String,
     pub reason: String,
@@ -222,7 +222,7 @@ pub(crate) async fn apply_dedupe<O: DedupeOps>(
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct ScanTarget {
     pub library_id: String,
     pub library_name: String,

@@ -246,7 +246,7 @@ impl SeriesView<'_> {
 // ── audit ──────────────────────────────────────────────────────────────────
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct FileRef {
     pub book_id: String,
     pub file: String,
@@ -254,7 +254,7 @@ pub struct FileRef {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct Misnumbered {
     pub book_id: String,
     pub file: String,
@@ -273,7 +273,7 @@ pub struct Misnumbered {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct DuplicateGroup {
     #[orca(description = "The shared number; `v<N>` for collected-edition volumes.")]
     pub number: String,
@@ -281,7 +281,7 @@ pub struct DuplicateGroup {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct Misfiled {
     pub book_id: String,
     pub file: String,
@@ -290,7 +290,7 @@ pub struct Misfiled {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct EdgeCase {
     pub book_id: String,
     pub file: String,
@@ -314,14 +314,14 @@ pub struct Unavailable {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct IssueRange {
     pub from: i64,
     pub to: i64,
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct SeriesAudit {
     pub series_id: String,
     pub series_name: String,
@@ -351,7 +351,7 @@ impl SeriesAudit {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Default, PartialEq, Eq)]
 pub struct AuditSummary {
     pub libraries: usize,
     pub series: usize,
@@ -392,7 +392,7 @@ impl AuditSummary {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct LibraryAudit {
     pub library_id: String,
     pub library_name: String,
@@ -402,7 +402,7 @@ pub struct LibraryAudit {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct AuditReport {
     pub name: String,
     pub summary: AuditSummary,
@@ -415,7 +415,7 @@ pub struct AuditReport {
 
 #[orca_struct]
 #[orca(description = "Issue numbers a series never published, excluded from its gaps.")]
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct KnownJump {
     pub series_id: String,
     pub from: i64,
@@ -636,7 +636,7 @@ pub fn gap_reports(data: &[LibraryData], only: Option<&str>) -> Vec<SeriesGapRep
 // ── renumber ───────────────────────────────────────────────────────────────
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct Renumber {
     pub book_id: String,
     pub series_name: String,
@@ -650,7 +650,7 @@ pub struct Renumber {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct Skipped {
     pub book_id: String,
     pub series_name: String,
@@ -738,7 +738,7 @@ pub fn renumber_plan(data: &[LibraryData], force: bool) -> (Vec<Renumber>, Vec<S
 // ── dedupe ─────────────────────────────────────────────────────────────────
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct DedupeLoser {
     pub book_id: String,
     pub file: String,
@@ -752,7 +752,7 @@ pub struct DedupeLoser {
 }
 
 #[orca_struct]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct DedupeGroup {
     pub library_id: String,
     pub series_id: String,
@@ -770,7 +770,7 @@ pub struct DedupeGroup {
 
 #[orca_struct]
 #[orca(description = "An issue a generic purge leaves with no file, for Mylar to re-acquire.")]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(PartialEq)]
 pub struct OrphanIssue {
     pub series_id: String,
     #[orca(description = "Series name without its `(YYYY)`.")]
