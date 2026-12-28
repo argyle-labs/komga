@@ -16,7 +16,6 @@ use komga::tools as _;
 
 fn main() -> plugin_toolkit::anyhow::Result<()> {
     Plugin::named("komga")
-        .version(env!("CARGO_PKG_VERSION"))
         .service(KomgaBackend::new("komga"))
         .tools(["komga."])
         .media(komga::media::KomgaMedia)
