@@ -1,33 +1,17 @@
-//! Comic filename parsing: issue/volume numbers, release tags, and series-name
-//! similarity. Pure functions; no I/O.
-//!
-//! Komga does not read issue numbers from filenames — it numbers books by sort
-//! order — so the number a file *means* has to be recovered from its name.
 
-/// What a filename's number denotes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Issue,
-    /// A collected edition (`v07`, `Vol 2`, `Book 1`, `TPB`, `Omnibus`, …),
-    /// numbered apart from issues.
     Volume,
 }
 
-/// A number that is real but must not be written back as a plain issue
-/// number, nor used to pair the file with another.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
-    /// `605.1`: a point issue.
     Decimal,
-    /// `065.Deaths`, `#1.MU`: a number glued to a suffix.
     Suffixed,
-    /// `#10 … 001`: a `#N` with another number after it.
     Ambiguous,
-    /// A facsimile reprint of an older issue.
     Facsimile,
-    /// An annual filed in a series that is not itself the annual.
     Annual,
-    /// The file's only number is also in the series name (`Spider-Man 2099`).
     SeriesNumber,
 }
 
@@ -43,8 +27,6 @@ impl Edge {
         }
     }
 
-    /// Decimal and suffixed numbers still identify one issue, so two files
-    /// carrying the same one are duplicates; the rest are guesses.
     pub fn pairs(self) -> bool {
         matches!(self, Edge::Decimal | Edge::Suffixed)
     }
@@ -54,30 +36,21 @@ impl Edge {
 pub struct Parsed {
     pub kind: Kind,
     pub number: f64,
-    /// The number as written back to Komga, or the suffixed label (`65.Deaths`).
     pub label: String,
     pub edge: Option<Edge>,
-    /// The name text before the number, for series-mismatch checks.
     pub prefix: String,
-    /// Taken as the last standalone number, and it was the only one.
     pub sole_number: bool,
-    /// Char offset of the number, to pick the rightmost of two readings.
     pos: usize,
 }
 
-/// A filename with its bracketed tags split off.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FileName {
     pub parsed: Option<Parsed>,
-    /// Contents of every `(...)`, `[...]`, `{...}` group, in order.
     pub tags: Vec<String>,
-    /// Lowercased extension without the dot.
     pub ext: String,
-    /// The name says `Annual`.
     pub annual: bool,
 }
 
-/// Words marking a collected edition rather than a single issue.
 const COLLECTED_WORDS: [&str; 5] = ["tpb", "hc", "omnibus", "deluxe", "compendium"];
 
 pub fn parse(file: &str) -> FileName {
@@ -124,8 +97,6 @@ pub fn parse(file: &str) -> FileName {
     }
 }
 
-/// `os.path.splitext`: the extension starts at the last dot, unless the name
-/// before it is empty or all dots.
 fn split_ext(file: &str) -> (&str, &str) {
     match file.rfind('.') {
         Some(i) if !file[..i].trim_start_matches('.').is_empty() => (&file[..i], &file[i + 1..]),
@@ -162,7 +133,6 @@ fn word_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Digits with an optional `.digits` fraction starting at `i`: `(end, has_fraction)`.
 fn read_number(chars: &[char], i: usize) -> Option<(usize, bool)> {
     let mut j = i;
     while j < chars.len() && chars[j].is_ascii_digit() {
@@ -181,7 +151,6 @@ fn read_number(chars: &[char], i: usize) -> Option<(usize, bool)> {
     Some((j, false))
 }
 
-/// `.Word` right after a number: the end of the word.
 fn suffix_word(chars: &[char], end: usize) -> Option<usize> {
     if end + 1 < chars.len() && chars[end] == '.' && chars[end + 1].is_alphabetic() {
         let mut k = end + 1;
@@ -217,8 +186,6 @@ fn number_at(
     })
 }
 
-/// `Issue 008` / `#8`. `Issue N` always wins; `#N` is flagged when another
-/// number follows it, since either could be the issue.
 fn explicit_issue(chars: &[char]) -> Option<Parsed> {
     for i in 0..chars.len() {
         let hash = chars[i] == '#';
@@ -249,8 +216,6 @@ fn explicit_issue(chars: &[char]) -> Option<Parsed> {
     None
 }
 
-/// Every number not touching a word character or a dot on either side:
-/// `(start, end, has_fraction)`. A leading `-` belongs to the number.
 fn standalone(chars: &[char]) -> Vec<(usize, usize, bool)> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -273,7 +238,6 @@ fn standalone(chars: &[char]) -> Vec<(usize, usize, bool)> {
     out
 }
 
-/// Standalone numbers in a name, ignoring bracketed groups such as `(2015)`.
 pub fn name_numbers(name: &str) -> Vec<f64> {
     let (body, _) = strip_groups(name);
     let chars: Vec<char> = body.chars().collect();
@@ -283,8 +247,6 @@ pub fn name_numbers(name: &str) -> Vec<f64> {
         .collect()
 }
 
-/// The last standalone number, or the one before `of N`. Preceded by a
-/// volume word, it is a volume.
 fn trailing_number(chars: &[char]) -> Option<Parsed> {
     let nums = standalone(chars);
     let mut pick = nums.len().checked_sub(1)?;
@@ -300,7 +262,6 @@ fn trailing_number(chars: &[char]) -> Option<Parsed> {
     Some(p)
 }
 
-/// The lowercased word ending right before `at`, skipping spaces and dots.
 fn word_before(chars: &[char], at: usize) -> Option<String> {
     let mut end = at;
     while end > 0 && (chars[end - 1].is_whitespace() || chars[end - 1] == '.') {
@@ -315,8 +276,6 @@ fn word_before(chars: &[char], at: usize) -> Option<String> {
 
 const VOLUME_WORDS: [&str; 4] = ["volume", "book", "vol", "v"];
 
-/// Start of a volume word ending right before `at` (spaces and dots between
-/// allowed).
 fn volume_keyword_before(chars: &[char], at: usize) -> Option<usize> {
     let word = word_before(chars, at)?;
     if !VOLUME_WORDS.contains(&word.as_str()) {
@@ -329,7 +288,6 @@ fn volume_keyword_before(chars: &[char], at: usize) -> Option<usize> {
     Some(end - word.chars().count())
 }
 
-/// The last `v07` / `vol.2` / `volume.1` / `book 3`.
 fn glued_volume(chars: &[char]) -> Option<Parsed> {
     let mut found = None;
     for i in 0..chars.len() {
@@ -355,7 +313,6 @@ fn glued_volume(chars: &[char]) -> Option<Parsed> {
     found
 }
 
-/// `065.Deaths`: digits joined by a dot to a word.
 fn suffixed(chars: &[char]) -> Option<Parsed> {
     let mut found = None;
     for i in 0..chars.len() {
@@ -385,7 +342,6 @@ fn starts_with_ci(chars: &[char], at: usize, word: &str) -> bool {
             .all(|(a, b)| a.to_ascii_lowercase() == b)
 }
 
-/// `8.0` → `"8"`, `605.1` → `"605.1"`.
 pub fn canonical(n: f64) -> String {
     if n.fract() == 0.0 {
         format!("{}", n as i64)
@@ -394,14 +350,10 @@ pub fn canonical(n: f64) -> String {
     }
 }
 
-/// Words that mark a variant, printing, or rip rather than the release group.
 const NOT_GROUP_WORDS: [&str; 7] = [
     "variant", "cover", "print", "sized", "c2c", "mobile", "webrip",
 ];
 
-/// `(Digital)` or a scanner/group tag shaped `<who>-<Group>` (`Shan-Empire`,
-/// `Son of Ultron-Empire`, `Digital-Empire`). Years, `(F)`, `(c2c)`,
-/// `(hybrid)`, `(Variant)`, `(2 covers)`, `(of 04)` are not.
 pub fn is_release_tag(tag: &str) -> bool {
     let t = tag.trim();
     let lower = t.to_lowercase();
@@ -421,7 +373,6 @@ pub fn is_release_tag(tag: &str) -> bool {
     }
 }
 
-/// A mobile or webrip source.
 pub fn is_mobile(tags: &[String]) -> bool {
     tags.iter().any(|t| {
         let l = t.to_lowercase();
@@ -429,7 +380,6 @@ pub fn is_mobile(tags: &[String]) -> bool {
     })
 }
 
-/// Source quality from tags: 2 = `(Digital)`, 1 = untagged, 0 = mobile/webrip.
 pub fn digital_tier(tags: &[String]) -> u8 {
     if is_mobile(tags) {
         0
@@ -440,8 +390,6 @@ pub fn digital_tier(tags: &[String]) -> u8 {
     }
 }
 
-/// `<Series> (YYYY) Volume NN Issue NNN.ext` with no release tag: a
-/// tagger's rename, not a release Mylar tracks.
 pub fn is_generic(file: &str) -> bool {
     let (stem, _) = split_ext(file);
     let (body, tags) = strip_groups(stem);
@@ -458,7 +406,6 @@ pub fn is_generic(file: &str) -> bool {
     )
 }
 
-/// `"Saga (2012)"` → `("Saga", Some(2012))`.
 pub fn split_year(name: &str) -> (String, Option<i32>) {
     let t = name.trim_end();
     if let Some(open) = t.rfind('(') {
@@ -472,7 +419,6 @@ pub fn split_year(name: &str) -> (String, Option<i32>) {
     (t.to_string(), None)
 }
 
-/// Lowercase alphanumeric words with `(YYYY)` and `vol N` removed.
 pub fn normalize(name: &str) -> String {
     let mut s = String::with_capacity(name.len());
     let chars: Vec<char> = name.to_lowercase().chars().collect();
@@ -521,8 +467,6 @@ pub fn normalize(name: &str) -> String {
     out.join(" ")
 }
 
-/// [`normalize`] without a leading `the`, for comparing two filenames'
-/// series parts.
 pub fn prefix_key(prefix: &str) -> String {
     let n = normalize(prefix);
     match n.strip_prefix("the ") {
@@ -531,12 +475,9 @@ pub fn prefix_key(prefix: &str) -> String {
     }
 }
 
-/// A filename's series part, for telling whether two files are the same comic.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComicKey {
     key: String,
-    /// The key without a scene-style leading token (`bb-` in
-    /// `bb-green.lantern.earth.one.`), when the series part is one glued run.
     scene: Option<String>,
 }
 
@@ -557,9 +498,6 @@ pub fn comic_key(prefix: &str) -> ComicKey {
     }
 }
 
-/// Same comic: equal non-empty keys, or equal once one side drops its
-/// scene-style leading token. A spaced leading word (`Absolute`, `Uncanny`)
-/// names a different comic.
 pub fn same_comic(a: &ComicKey, b: &ComicKey) -> bool {
     if a.key.is_empty() || b.key.is_empty() {
         return false;
@@ -567,7 +505,6 @@ pub fn same_comic(a: &ComicKey, b: &ComicKey) -> bool {
     a.key == b.key || a.scene.as_ref() == Some(&b.key) || b.scene.as_ref() == Some(&a.key)
 }
 
-/// The first bracketed bare year, e.g. `2016` from `(2016)`.
 pub fn tag_year(tags: &[String]) -> Option<i32> {
     tags.iter()
         .map(|t| t.trim())
@@ -575,8 +512,6 @@ pub fn tag_year(tags: &[String]) -> Option<i32> {
         .and_then(|t| t.parse().ok())
 }
 
-/// `difflib.SequenceMatcher(None, a, b).ratio()` without autojunk (names are
-/// far below its 200-char threshold).
 pub fn similarity(a: &str, b: &str) -> f64 {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -606,8 +541,6 @@ fn matching_chars(a: &[char], b: &[char]) -> usize {
     total
 }
 
-/// Longest common run in `a[alo..ahi]`/`b[blo..bhi]`; ties go to the
-/// earliest `i`, then the earliest `j`, as difflib does.
 fn longest_match(
     a: &[char],
     b: &[char],
@@ -768,7 +701,6 @@ mod tests {
         assert_eq!(similarity("abcd", "bcde"), 0.75);
         assert_eq!(similarity("", ""), 1.0);
         assert_eq!(similarity("abc", "xyz"), 0.0);
-        // difflib.SequenceMatcher(None, "amazing spider man", "the amazing spider man").ratio()
         assert!((similarity("amazing spider man", "the amazing spider man") - 0.9).abs() < 1e-9);
     }
 

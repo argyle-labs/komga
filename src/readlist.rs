@@ -1,6 +1,3 @@
-//! Readlist planning: resolve an ordered entry list to book ids
-//! and diff it against the existing readlist. Pure over fetched Komga
-//! records, so every rule is testable without a server.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,14 +6,13 @@ use plugin_toolkit::serde_json;
 
 use crate::api::{Book, ReadList, Series};
 
-#[orca_struct(eq)]
-#[orca(description = "One readlist slot: a series (name or id) and issue number, or a book id.")]
+#[orca::object(eq)]
 pub struct ReadlistEntry {
-    #[serde(default)]
+    #[orca(default)]
     pub series: Option<String>,
-    #[serde(default)]
+    #[orca(default)]
     pub number: Option<String>,
-    #[serde(default)]
+    #[orca(default)]
     pub book: Option<String>,
 }
 
@@ -30,7 +26,6 @@ impl ReadlistEntry {
     }
 }
 
-/// CLI form: a JSON object, or `<series>#<number>`.
 pub fn parse_entry(s: &str) -> std::result::Result<ReadlistEntry, String> {
     let t = s.trim();
     if t.starts_with('{') {
@@ -50,7 +45,7 @@ pub fn parse_entry(s: &str) -> std::result::Result<ReadlistEntry, String> {
     }
 }
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct BookRef {
     pub book_id: String,
     pub series_id: String,
@@ -59,45 +54,33 @@ pub struct BookRef {
     pub file: String,
 }
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct ResolvedEntry {
-    #[orca(description = "1-based position in the input.")]
     pub position: usize,
     pub entry: String,
     pub book: BookRef,
 }
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct UnresolvedEntry {
     pub position: usize,
     pub entry: String,
     pub error: String,
-    #[orca(description = "The matching books when more than one matched; none is picked.")]
     pub candidates: Vec<BookRef>,
 }
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct ReadlistDiff {
-    #[orca(description = "`create`, `update`, or `none`.")]
     pub action: String,
     pub readlist_id: Option<String>,
     pub added: Vec<String>,
     pub removed: Vec<String>,
-    #[orca(description = "Books kept in both lists but in a different relative order.")]
     pub reordered: bool,
     pub summary_changed: bool,
-    #[orca(description = "The existing readlist is unordered; the write sets it ordered.")]
     pub ordered_changed: bool,
-    #[orca(
-        description = "The existing readlist's books as seen by this plan; pass them as `expected_current` to execute."
-    )]
     pub current: Vec<String>,
 }
 
-/// Fetched inputs: series in scope, books per needed series id, and books
-/// looked up directly by id (`Err` text when the lookup failed). `scope`
-/// names the libraries searched; `foreign` holds series keys that are ids of
-/// series outside them.
 pub struct Catalog {
     pub scope: String,
     pub foreign: BTreeSet<String>,
@@ -112,8 +95,6 @@ pub enum SeriesMatch<'a> {
     Many(Vec<&'a Series>),
 }
 
-/// Exact id, else exact folder name or metadata title (case-insensitive).
-/// A near match is not a match.
 pub fn find_series<'a>(series: &'a [Series], key: &str) -> SeriesMatch<'a> {
     let key = key.trim();
     if let Some(s) = series.iter().find(|s| s.id == key) {
@@ -133,9 +114,6 @@ pub fn find_series<'a>(series: &'a [Series], key: &str) -> SeriesMatch<'a> {
     }
 }
 
-/// Digits with an optional decimal part, as text: leading zeros of the
-/// integer part dropped, fractional digits kept as written so `1.10` and
-/// `1.1` stay distinct issues.
 fn numeric(s: &str) -> Option<String> {
     let digits = |p: &str| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit());
     let (int, frac) = match s.split_once('.') {
@@ -155,7 +133,6 @@ fn numeric(s: &str) -> Option<String> {
     })
 }
 
-/// `"001"` equals `"1"`; non-numeric issues compare as text.
 pub(crate) fn same_number(a: &str, b: &str) -> bool {
     let (a, b) = (a.trim(), b.trim());
     match (numeric(a), numeric(b)) {
@@ -202,7 +179,6 @@ pub fn resolve(
                 continue;
             }
         };
-        // Komga keeps a book once per readlist; a repeat would silently vanish.
         if let Some(first) = resolved.iter().find(|r| r.book.book_id == book.book_id) {
             unresolved.push(fail(
                 format!("same book as entry {}", first.position),

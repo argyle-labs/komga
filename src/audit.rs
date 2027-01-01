@@ -1,5 +1,3 @@
-//! Library analysis and the plans built from it: series audit, renumber and
-//! dedupe. Pure over fetched Komga records, so every rule is testable without a server.
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,27 +8,19 @@ use plugin_toolkit::prelude::*;
 use crate::api::{Book, Library, Series};
 use crate::parse::{self, Edge, FileName, Kind};
 
-/// A prefix this unlike the series name, and not containing it, is flagged.
 const MISFILED_SIMILARITY: f64 = 0.6;
-/// Gap detection skips series this small; one-shots and pairs have no run.
 const GAP_MIN_BOOKS: usize = 3;
-/// Issue numbers at or above this are treated as anniversary/legacy numbering
-/// and left out of gap ranges.
 const GAP_MAX_NUMBER: f64 = 1000.0;
 
-/// Everything fetched for one library (or one series of it).
 pub struct LibraryData {
     pub library: Library,
     pub series: Vec<Series>,
     pub books: Vec<Book>,
 }
 
-/// One book with its filename read.
 pub struct Entry<'a> {
     pub book: &'a Book,
     pub name: FileName,
-    /// Similarity of the filename prefix to the series name when flagged as
-    /// probably belonging to another series.
     pub misfiled: Option<f64>,
 }
 
@@ -51,8 +41,6 @@ impl Entry<'_> {
         self.book.metadata.number_lock || self.book.metadata.number_sort_lock
     }
 
-    /// Parsed issue number that disagrees with Komga's number or sort number.
-    /// `045` and `45` agree.
     fn misnumbered(&self) -> bool {
         match &self.name.parsed {
             Some(p) if p.kind == Kind::Issue => {
@@ -64,7 +52,6 @@ impl Entry<'_> {
         }
     }
 
-    /// Safe to pair with another file of the same number.
     fn pairable(&self) -> bool {
         self.misfiled.is_none()
             && self
@@ -78,9 +65,6 @@ impl Entry<'_> {
         parse::comic_key(self.name.parsed.as_ref().map_or("", |p| p.prefix.as_str()))
     }
 
-    /// Two files of one comic and number are the same issue unless their
-    /// cover years are over a year apart (a relaunch). Generic renames carry
-    /// the series year, not the cover year, so their year says nothing.
     fn same_run(&self, other: &Entry<'_>) -> bool {
         if parse::is_generic(self.file()) || parse::is_generic(other.file()) {
             return true;
@@ -97,9 +81,7 @@ impl Entry<'_> {
 
 pub struct SeriesView<'a> {
     pub series: &'a Series,
-    /// Books Komga has on disk and has read.
     pub entries: Vec<Entry<'a>>,
-    /// Soft-deleted or unreadable books; never planned against.
     pub unavailable: Vec<&'a Book>,
 }
 
@@ -159,10 +141,6 @@ impl SeriesView<'_> {
             .any(|e| matches!(&e.name.parsed, Some(p) if p.kind == Kind::Issue))
     }
 
-    /// Pairable books that are the same comic and number, keyed apart by kind
-    /// so a `v07` never collides with issue #7. Within one number, files whose
-    /// series parts or cover years disagree form separate clusters. Ordered issues first,
-    /// then volumes, by number.
     fn clusters(&self) -> Vec<(Kind, String, Vec<&Entry<'_>>)> {
         let mut groups: BTreeMap<(u8, String), Vec<&Entry<'_>>> = BTreeMap::new();
         for e in self.entries.iter().filter(|e| e.pairable()) {
@@ -209,8 +187,6 @@ impl SeriesView<'_> {
             .collect()
     }
 
-    /// `skip` holds known numbering jumps: issues inside them were never
-    /// published.
     fn gaps(&self, skip: &[IssueRange]) -> Vec<IssueRange> {
         if self.entries.len() < GAP_MIN_BOOKS {
             return Vec::new();
@@ -243,69 +219,48 @@ impl SeriesView<'_> {
     }
 }
 
-// ── audit ──────────────────────────────────────────────────────────────────
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct FileRef {
     pub book_id: String,
     pub file: String,
     pub size_bytes: i64,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct Misnumbered {
     pub book_id: String,
     pub file: String,
-    #[orca(description = "Komga's number and sort number now.")]
     pub current_number: String,
     pub current_sort: f64,
-    #[orca(description = "The number the filename carries.")]
     pub parsed_number: String,
     pub parsed_sort: f64,
-    #[orca(description = "Komga's number or sort number is locked.")]
     pub locked: bool,
-    #[orca(
-        description = "Set when the number is left for a human: `decimal`, `suffixed`, `ambiguous`, `facsimile`, `annual`, `series_number`."
-    )]
     pub edge: Option<String>,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct DuplicateGroup {
-    #[orca(description = "The shared number; `v<N>` for collected-edition volumes.")]
     pub number: String,
     pub books: Vec<FileRef>,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct Misfiled {
     pub book_id: String,
     pub file: String,
-    #[orca(description = "difflib-style ratio of the filename's series part to the series name.")]
     pub similarity: f64,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct EdgeCase {
     pub book_id: String,
     pub file: String,
-    #[orca(
-        description = "`volume`, `collected_edition` (a volume in a series of single issues), or an issue edge: `decimal`, `suffixed`, `ambiguous`, `facsimile`, `annual`, `series_number`."
-    )]
     pub kind: String,
     pub parsed_number: String,
 }
 
-#[orca_struct]
-#[orca(
-    description = "A book Komga lists but cannot serve: soft-deleted (file gone) or not `READY`. Left out of every plan."
-)]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct Unavailable {
     pub book_id: String,
     pub file: String,
@@ -313,14 +268,13 @@ pub struct Unavailable {
     pub media_status: String,
 }
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct IssueRange {
     pub from: i64,
     pub to: i64,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct SeriesAudit {
     pub series_id: String,
     pub series_name: String,
@@ -331,9 +285,6 @@ pub struct SeriesAudit {
     pub unparseable: Vec<FileRef>,
     pub edge_cases: Vec<EdgeCase>,
     pub unavailable: Vec<Unavailable>,
-    #[orca(
-        description = "Issue numbers missing between #1 (or the first issue, when it is past #5) and the highest."
-    )]
     pub gaps: Vec<IssueRange>,
 }
 
@@ -349,14 +300,13 @@ impl SeriesAudit {
     }
 }
 
-#[orca_struct(eq, default)]
+#[orca::object(eq, default)]
 pub struct AuditSummary {
     pub libraries: usize,
     pub series: usize,
     pub books: usize,
     pub misnumbered_books: usize,
     pub misnumbered_series: usize,
-    #[orca(description = "Mis-numbered books renumber would fix without `force`.")]
     pub renumberable_books: usize,
     pub duplicate_numbers: usize,
     pub duplicate_series: usize,
@@ -389,37 +339,29 @@ impl AuditSummary {
     }
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct LibraryAudit {
     pub library_id: String,
     pub library_name: String,
     pub summary: AuditSummary,
-    #[orca(description = "Series with at least one finding.")]
     pub series: Vec<SeriesAudit>,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct AuditReport {
     pub name: String,
     pub summary: AuditSummary,
     pub libraries: Vec<LibraryAudit>,
-    #[orca(
-        description = "Known jumps whose series id matched no series in this audit's scope; a scoped audit (one library or series) lists ids outside it."
-    )]
     pub unmatched_known_jumps: Vec<KnownJump>,
 }
 
-#[orca_struct(eq)]
-#[orca(description = "Issue numbers a series never published, excluded from its gaps.")]
+#[orca::object(eq)]
 pub struct KnownJump {
     pub series_id: String,
     pub from: i64,
     pub to: i64,
 }
 
-/// CLI form: `<series_id>:<from>-<to>` or `<series_id>:<n>`.
 pub fn parse_known_jump(s: &str) -> std::result::Result<KnownJump, String> {
     let t = s.trim();
     let bad = || {
@@ -594,8 +536,6 @@ fn audit_series(v: &SeriesView<'_>, skip: &[IssueRange]) -> SeriesAudit {
     a
 }
 
-/// Sequence gaps per series from filename-parsed issue numbers: Komga numbers
-/// books by sort order, so its own numbers would hide the gaps.
 pub fn gap_reports(data: &[LibraryData], only: Option<&str>) -> Vec<SeriesGapReport> {
     let mut out = Vec::new();
     for lib in data {
@@ -630,24 +570,19 @@ pub fn gap_reports(data: &[LibraryData], only: Option<&str>) -> Vec<SeriesGapRep
     out
 }
 
-// ── renumber ───────────────────────────────────────────────────────────────
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct Renumber {
     pub book_id: String,
     pub series_name: String,
     pub file: String,
     pub current_number: String,
     pub current_sort: f64,
-    #[orca(description = "Written as `number` with `numberLock`.")]
     pub number: String,
-    #[orca(description = "Written as `numberSort` with `numberSortLock`.")]
     pub number_sort: f64,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct Skipped {
     pub book_id: String,
     pub series_name: String,
@@ -655,8 +590,6 @@ pub struct Skipped {
     pub reason: String,
 }
 
-/// Why a book is not renumbered, or `None` when it is planned. Books Komga
-/// already numbers right are neither.
 fn renumber_skip(e: &Entry<'_>, force: bool) -> Option<Option<String>> {
     let Some(p) = &e.name.parsed else {
         return Some(Some("no number in the filename".into()));
@@ -678,7 +611,6 @@ fn renumber_skip(e: &Entry<'_>, force: bool) -> Option<Option<String>> {
     if p.number < 0.0 {
         return Some(Some(format!("negative issue number ({})", p.label)));
     }
-    // `Avengers 022 2013`: the trailing year parses as the issue.
     if !p.sole_number && (1900.0..2100.0).contains(&p.number) && p.number.fract() == 0.0 {
         return Some(Some(format!(
             "number {} looks like a year after another number",
@@ -732,59 +664,40 @@ pub fn renumber_plan(data: &[LibraryData], force: bool) -> (Vec<Renumber>, Vec<S
     (planned, skipped)
 }
 
-// ── dedupe ─────────────────────────────────────────────────────────────────
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct DedupeLoser {
     pub book_id: String,
     pub file: String,
     pub size_bytes: i64,
-    #[orca(description = "Why the kept file wins over this one.")]
     pub reason: String,
-    #[orca(
-        description = "Deleting it leaves the issue with no file; execute needs `allow_orphan`."
-    )]
     pub last_copy: bool,
 }
 
-#[orca_struct]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct DedupeGroup {
     pub library_id: String,
     pub series_id: String,
     pub series_name: String,
-    #[orca(description = "The shared number; `v<N>` for volumes.")]
     pub number: String,
-    #[orca(description = "`None` when a generic purge empties the group.")]
     pub keep: Option<FileRef>,
-    #[orca(
-        description = "With no `keep`, an available file carrying this number that dedupe never pairs (a facsimile, a guessed number). Informational only: it may be another issue, so the deletes stay `last_copy`."
-    )]
     pub kept_elsewhere: Option<FileRef>,
     pub delete: Vec<DedupeLoser>,
 }
 
-#[orca_struct]
-#[orca(description = "An issue a generic purge leaves with no file, for Mylar to re-acquire.")]
-#[derive(PartialEq)]
+#[orca::object(partial_eq)]
 pub struct OrphanIssue {
     pub series_id: String,
-    #[orca(description = "Series name without its `(YYYY)`.")]
     pub series: String,
     pub year: Option<i32>,
     pub issue_number: String,
 }
 
-/// Ranking inputs, best first in each field.
 #[derive(Debug, Clone, PartialEq)]
 struct Rank {
-    /// Not a mobile/webrip source.
     full: bool,
-    /// Carries `(Digital)` or a scanner/group tag; Mylar tracks these names.
     release: bool,
     digital: u8,
-    /// cbz/cbr rather than pdf or another container.
     archive: bool,
     size: i64,
 }
@@ -799,7 +712,6 @@ fn rank(e: &Entry<'_>) -> Rank {
     }
 }
 
-/// `Less` when `a` should be kept over `b`.
 fn keep_order(a: &Entry<'_>, b: &Entry<'_>) -> Ordering {
     let (ra, rb) = (rank(a), rank(b));
     rb.full
@@ -840,9 +752,6 @@ fn loss_reason(keep: &Entry<'_>, lose: &Entry<'_>) -> String {
     }
 }
 
-/// Duplicate numbers collapse to the best-ranked copy. With `purge_generic`,
-/// every generic-named issue file is deleted too, twin or not; volumes are
-/// never purged.
 pub fn dedupe_plan(data: &[LibraryData], purge_generic: bool) -> Vec<DedupeGroup> {
     let mut out = Vec::new();
     for lib in data {
@@ -851,8 +760,6 @@ pub fn dedupe_plan(data: &[LibraryData], purge_generic: bool) -> Vec<DedupeGroup
             let first = out.len();
             for (kind, number, es) in v.clusters() {
                 let purge = purge_generic && kind == Kind::Issue;
-                // A generic rename of another comic would be listed as this
-                // series' orphan, so only this series' own renames are purged.
                 let (generic, mut rest): (Vec<&Entry<'_>>, Vec<&Entry<'_>>) =
                     es.into_iter().partition(|e| {
                         purge
@@ -887,8 +794,6 @@ pub fn dedupe_plan(data: &[LibraryData], purge_generic: bool) -> Vec<DedupeGroup
     out
 }
 
-/// A group with no `keep` loses its last paired copy. A file clustering left
-/// out (a guessed number) is noted as a possible copy but never trusted.
 fn mark_last_copies(v: &SeriesView<'_>, series_key: &parse::ComicKey, groups: &mut [DedupeGroup]) {
     let deleted: BTreeSet<String> = groups
         .iter()
@@ -934,8 +839,6 @@ fn loser(e: &Entry<'_>, reason: String) -> DedupeLoser {
     }
 }
 
-/// Issues execute would leave with no file: none without `allow_orphan`,
-/// since last copies are then dropped.
 pub fn orphans(groups: &[DedupeGroup], allow_orphan: bool) -> Vec<OrphanIssue> {
     groups
         .iter()
@@ -1156,8 +1059,6 @@ mod tests {
         assert!(planned.is_empty() && skipped.is_empty());
     }
 
-    /// `dedupe_plan` plus the invariant every fixture must hold: without a
-    /// purge, each group keeps a file and never deletes it.
     fn plan(data: &[LibraryData], purge: bool) -> Vec<DedupeGroup> {
         let groups = dedupe_plan(data, purge);
         let mut deleted = BTreeSet::new();

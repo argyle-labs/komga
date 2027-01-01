@@ -1,10 +1,4 @@
-//! The curated Komga operations this plugin uses: the single list that selects
-//! the generated client subset (`build.rs`) and, later, the tool surface.
-//!
-//! `build.rs` mounts this file via `#[path]`, so it must stay free of crate imports.
-//! Codegen prunes by path, so every method on a listed path is generated.
 
-/// `(HTTP method, spec path)` pairs, matching `specs/komga.openapi.json`.
 pub const OPERATIONS: &[(&str, &str)] = &[
     ("get", "/api/v1/libraries"),
     ("get", "/api/v1/libraries/{libraryId}"),
@@ -23,7 +17,6 @@ pub const OPERATIONS: &[(&str, &str)] = &[
     ("patch", "/api/v1/readlists/{id}"),
 ];
 
-/// The distinct paths of [`OPERATIONS`], in first-seen order.
 pub fn paths() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for (_, path) in OPERATIONS {

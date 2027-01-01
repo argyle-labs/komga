@@ -1,5 +1,3 @@
-//! The generated Komga client covers the curated operation list, and that list
-//! still matches the vendored spec.
 
 use komga::komga_api::{types, Client};
 use komga::operations::OPERATIONS;
@@ -40,8 +38,6 @@ fn every_listed_operation_is_in_the_vendored_spec() {
     }
 }
 
-/// Each operation in the curated list has a generated method (checked at
-/// compile time), and the count ties this list to [`OPERATIONS`].
 macro_rules! assert_methods {
     ($($m:ident),* $(,)?) => {{
         type Generated = <Client as std::ops::Deref>::Target;

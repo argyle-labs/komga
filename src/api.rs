@@ -1,6 +1,3 @@
-//! Komga REST client (`/api/v1`) over the generated [`komga_api`] client,
-//! authenticated with an `X-API-Key` header. Requests ride orca's
-//! `http.request` capability (`delegated-http`).
 
 use std::collections::HashSet;
 
@@ -17,7 +14,6 @@ pub struct Komga {
 pub struct Library {
     pub id: String,
     pub name: String,
-    /// Library folder inside Komga's container.
     pub root: String,
     pub empty_trash_after_scan: bool,
 }
@@ -26,7 +22,6 @@ pub struct Library {
 pub struct Series {
     pub id: String,
     pub library_id: String,
-    /// Folder name; the title can differ when ComicInfo sets one.
     pub name: String,
     pub metadata: SeriesMetadata,
 }
@@ -50,12 +45,9 @@ pub struct BookMetadata {
 pub struct Book {
     pub id: String,
     pub series_id: String,
-    /// Absolute file path inside Komga's container.
     pub url: String,
     pub size_bytes: i64,
     pub metadata: BookMetadata,
-    /// Komga keeps a book whose file vanished, flagged, until the trash is
-    /// emptied.
     pub deleted: bool,
     pub media: Option<Media>,
 }
@@ -66,7 +58,6 @@ pub struct Media {
 }
 
 impl Series {
-    /// Metadata title when set, else the folder name.
     pub fn title(&self) -> &str {
         match self.metadata.title.trim() {
             "" => &self.name,
@@ -80,7 +71,6 @@ impl Book {
         self.media.as_ref().map_or("UNKNOWN", |m| m.status.as_str())
     }
 
-    /// On disk and read by Komga.
     pub fn available(&self) -> bool {
         !self.deleted && self.media_status() == "READY"
     }
@@ -158,8 +148,6 @@ impl From<types::ReadListDto> for ReadList {
     }
 }
 
-/// The spec types `numberSort` as f32; widening through its shortest decimal
-/// keeps `1.1` as `1.1` rather than `1.100000023841858`.
 fn widen(n: f32) -> f64 {
     n.to_string().parse().unwrap_or(n as f64)
 }
@@ -211,9 +199,6 @@ impl HasId for ReadList {
     }
 }
 
-/// Collects pages into one list. Ids are deduplicated and the result must
-/// match `totalElements` exactly, or the read fails rather than plan on a
-/// partial or doubled list.
 struct Pager<T> {
     items: Vec<T>,
     seen: HashSet<String>,
@@ -229,7 +214,6 @@ impl<T: HasId> Pager<T> {
         }
     }
 
-    /// Adds a page; `true` once there are no more.
     fn push(&mut self, page: Page<T>) -> Result<bool> {
         match self.total {
             None => self.total = Some(page.total_elements),
@@ -274,8 +258,6 @@ impl HasId for types::BookDto {
     }
 }
 
-/// The server-side `library_id` filter must hold for every row; a stray row
-/// means the filter was not applied, so fail rather than filter here.
 fn in_library<D, T: From<D>>(
     what: &str,
     all: Vec<D>,
@@ -291,8 +273,6 @@ fn in_library<D, T: From<D>>(
     Ok(all.into_iter().map(Into::into).collect())
 }
 
-/// Every row of an unpaged read: Komga ignores `sort=id`, so paged reads have
-/// no stable order a rescan could not reshuffle between pages.
 fn unpaged<T: HasId>(what: &str, page: Page<T>) -> Result<Vec<T>> {
     let mut pager = Pager::new();
     if !pager.push(page)? {
@@ -301,7 +281,6 @@ fn unpaged<T: HasId>(what: &str, page: Page<T>) -> Result<Vec<T>> {
     pager.finish()
 }
 
-/// Error bodies the generated client keeps (`ByteStream`) or drops (`()`).
 trait ErrorBody {
     fn into_bytes(self) -> Vec<u8>;
 }
@@ -338,7 +317,6 @@ fn value<T, E: ErrorBody>(what: &str, r: Result<ResponseValue<T>, Error<E>>) -> 
     r.map(ResponseValue::into_inner).or_else(|e| fail(what, e))
 }
 
-/// Any 2xx is success: the spec pins one status per write, Komga may differ.
 fn done(what: &str, r: Result<ResponseValue<()>, Error<ByteStream>>) -> Result<()> {
     match r {
         Ok(_) => Ok(()),
@@ -347,7 +325,6 @@ fn done(what: &str, r: Result<ResponseValue<()>, Error<ByteStream>>) -> Result<(
     }
 }
 
-/// Komga ids are alphanumeric; anything else would reshape the request path.
 pub fn check_id(id: &str) -> Result<&str> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         bail!("'{id}' is not a Komga id");
@@ -488,7 +465,6 @@ impl Komga {
         unpaged(what, Page::new(what, p.content, p.last, p.total_elements)?)
     }
 
-    /// Returns the new readlist's id.
     pub async fn create_readlist(
         &self,
         name: &str,
@@ -506,7 +482,6 @@ impl Komga {
         value("readlists", self.api.create_read_list(&body).await).map(|r| r.id)
     }
 
-    /// Replaces the book list, in order; `summary` `None` leaves it as is.
     pub async fn update_readlist(
         &self,
         id: &str,
@@ -514,8 +489,6 @@ impl Komga {
         summary: Option<&str>,
     ) -> Result<()> {
         let what = format!("readlists/{}", check_id(id)?);
-        // The generated body omits an empty `bookIds`, which Komga reads as
-        // "keep the current books".
         if book_ids.is_empty() {
             bail!("komga {what}: no books to write");
         }
@@ -523,7 +496,6 @@ impl Komga {
         done(&what, self.api.update_read_list_by_id(id, &body).await)
     }
 
-    /// Set number and sort number with both locks, so rescans keep them.
     pub async fn set_number(&self, book_id: &str, number: &str, number_sort: f64) -> Result<()> {
         let what = format!("books/{}/metadata", check_id(book_id)?);
         let body = number_patch(number, number_sort);
@@ -544,7 +516,6 @@ impl Komga {
         done(&what, self.api.update_series_metadata(id, body).await)
     }
 
-    /// Delete the book's file from disk through Komga, which drops the book.
     pub async fn delete_book_file(&self, book_id: &str) -> Result<()> {
         let what = format!("books/{}/file", check_id(book_id)?);
         done(&what, self.api.delete_book_file(book_id).await)
@@ -713,7 +684,6 @@ mod tests {
 
     #[test]
     fn metadata_patch_sends_only_number_and_locks() {
-        // As sent: `to_vec` writes the f32 as its shortest decimal.
         let wire = serde_json::to_vec(&number_patch("1.1", 1.1)).unwrap();
         let body: serde_json::Value = serde_json::from_slice(&wire).unwrap();
         assert_eq!(
@@ -760,7 +730,6 @@ mod tests {
         assert!(!b.available());
     }
 
-    /// Komga only matches `library_id` sent as a plain repeated key.
     #[test]
     fn array_query_params_are_repeated_keys() {
         use plugin_toolkit::progenitor_client::QueryParam;

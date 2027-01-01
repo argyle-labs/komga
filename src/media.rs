@@ -1,6 +1,3 @@
-//! komga's `served_by` facet on orca's generic [`MediaBackend`] seam. Every
-//! library verb komga offers is reached through these trait methods; the
-//! plugin registers no tool of its own for them.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -17,21 +14,16 @@ use crate::api::{Book, Komga, Library, Series};
 use crate::audit::{self, LibraryData};
 use crate::readlist::{self, ReadlistEntry, SeriesMatch};
 use crate::series_meta::{self, SeriesMetadataView, Wanted};
-use crate::tools::{self, endpoint_db, Confirmed};
+use crate::tools::{self, Confirmed};
 
 #[derive(Debug, Clone, Default)]
 pub struct KomgaMedia;
 
 impl KomgaMedia {
     async fn connect(&self) -> Result<Komga, MediaError> {
-        let rows = endpoint_db::list()
-            .map_err(|e| MediaError::Transport(format!("read endpoints: {e}")))?;
-        let ep = rows
-            .into_iter()
-            .filter(|r| r.enabled)
-            .min_by(|a, b| a.name.cmp(&b.name))
-            .ok_or_else(|| MediaError::NotFound("no enabled komga endpoint".into()))?;
-        tools::connect(&ep.name).await.map_err(transport)
+        crate::instance::connect()
+            .map_err(transport)?
+            .ok_or_else(|| MediaError::NotFound("no enabled komga instance".into()))
     }
 }
 
@@ -39,7 +31,7 @@ fn transport(e: plugin_toolkit::anyhow::Error) -> MediaError {
     MediaError::Transport(format!("{e:#}"))
 }
 
-#[plugin_toolkit::orca_async]
+#[plugin_toolkit::prelude::orca::seam]
 impl MediaBackend for KomgaMedia {
     fn name(&self) -> &str {
         "komga"
@@ -110,7 +102,6 @@ impl MediaBackend for KomgaMedia {
     }
 }
 
-// ── identity ────────────────────────────────────────────────────────────────
 
 pub fn book_identity(series: &Series, book: &Book) -> MediaIdentity {
     let title = match book.metadata.title.trim() {
@@ -144,8 +135,6 @@ fn series_identity(series: &Series) -> MediaIdentity {
     }
 }
 
-/// The series an identity names: its `series.name` when it is a book, else
-/// its title.
 fn series_key(identity: &MediaIdentity) -> &str {
     identity
         .series
@@ -176,7 +165,6 @@ async fn find_series(k: &Komga, key: &str) -> Result<Series, MediaError> {
     }
 }
 
-/// The library whose root holds `path`; the longest root wins for nested roots.
 fn library_for_path<'a>(libs: &'a [Library], path: &str) -> Option<&'a Library> {
     libs.iter()
         .filter(|l| !l.root.trim_end_matches('/').is_empty() && under(path, &l.root))
@@ -189,8 +177,6 @@ fn under(path: &str, root: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// Everything in `scope`. `Item` narrows to the identity's series (and to its
-/// issue when it carries a sequence); `Path` to the books under that path.
 async fn fetch(k: &Komga, scope: &Scope) -> Result<Vec<LibraryData>, MediaError> {
     match scope {
         Scope::All => tools::collect(k, None, None).await.map_err(transport),
@@ -232,7 +218,6 @@ fn series_by_id(data: &[LibraryData]) -> HashMap<&str, &Series> {
         .collect()
 }
 
-// ── verbs ───────────────────────────────────────────────────────────────────
 
 pub async fn units(k: &Komga) -> Result<Vec<MediaUnit>, MediaError> {
     let data = fetch(k, &Scope::All).await?;
@@ -259,8 +244,6 @@ pub async fn units(k: &Komga) -> Result<Vec<MediaUnit>, MediaError> {
         .collect())
 }
 
-/// Libraries a scope's scan touches. Komga scans whole libraries only, so
-/// `Item` and `Path` resolve to the library holding them.
 async fn scan_targets(k: &Komga, scope: &Scope) -> Result<Vec<Library>, MediaError> {
     match scope {
         Scope::All => tools::libraries_in_scope(k, None).await.map_err(transport),
@@ -281,8 +264,6 @@ async fn scan_targets(k: &Komga, scope: &Scope) -> Result<Vec<Library>, MediaErr
     }
 }
 
-/// A non-deep scan: Komga re-reads only files whose modification time moved,
-/// which is the closest it gets to a targeted scan.
 async fn scan_libraries(
     k: &Komga,
     libs: &[Library],
@@ -348,13 +329,12 @@ pub async fn collection_get(
                 id: s.id.clone(),
                 name: s.title().to_string(),
                 kind: CollectionKind::Series,
+                rule: None,
                 items: members.iter().map(|b| book_identity(s, b)).collect(),
             });
         }
     }
     if query.kind != Some(CollectionKind::Series) {
-        // Readlists can hold books outside the comics libraries; those are
-        // fetched one by one.
         let mut outside: Vec<(Book, Series)> = Vec::new();
         let lists = k.readlists().await.map_err(transport)?;
         for rl in &lists {
@@ -384,6 +364,7 @@ pub async fn collection_get(
                 id: rl.id,
                 name: rl.name,
                 kind: CollectionKind::Readlist,
+                rule: None,
                 items,
             });
         }
@@ -394,7 +375,6 @@ pub async fn collection_get(
     Ok(out)
 }
 
-/// Only readlists are writable: Komga derives series from the folder layout.
 pub async fn collection_set(k: &Komga, req: &CollectionSet) -> Result<MediaMutation, MediaError> {
     let c = &req.collection;
     if c.kind != CollectionKind::Readlist {
@@ -545,7 +525,6 @@ fn wanted(fields: &BTreeMap<String, String>) -> Result<Wanted, MediaError> {
     Ok(w)
 }
 
-/// Komga metadata is series-level, so the identity must name a series.
 fn metadata_series_key(identity: &MediaIdentity) -> Result<&str, MediaError> {
     match &identity.series {
         None => Ok(identity.title.as_str()),
@@ -564,8 +543,6 @@ pub async fn metadata_get(k: &Komga, identity: &MediaIdentity) -> Result<Metadat
     })
 }
 
-/// Writes only the fields that differ, each locked so a rescan keeps it, then
-/// reads back and fails unless every change took.
 pub async fn metadata_set(k: &Komga, req: &MetadataSet) -> Result<MediaMutation, MediaError> {
     let s = find_series(k, metadata_series_key(&req.metadata.identity)?).await?;
     let want = wanted(&req.metadata.fields)?;
@@ -668,8 +645,6 @@ fn identities(data: &[LibraryData]) -> HashMap<&str, MediaIdentity> {
         .collect()
 }
 
-/// Keeps the best copy per issue and deletes the rest. Never deletes an
-/// issue's last file, and never purges generic-named files.
 pub async fn dedupe(k: &Komga, req: &DedupeRequest) -> Result<MaintenanceReport, MediaError> {
     let data = fetch(k, &req.scope).await?;
     let groups = audit::dedupe_plan(&data, false);
@@ -708,9 +683,6 @@ pub async fn dedupe(k: &Komga, req: &DedupeRequest) -> Result<MaintenanceReport,
     })
 }
 
-/// Writes each mis-numbered book's filename issue number back, locked. The
-/// plan skips locked numbers, decimal/suffixed issues, years and numbers that
-/// belong to the series name, so those never reach Komga.
 pub async fn renumber(k: &Komga, req: &RenumberRequest) -> Result<MaintenanceReport, MediaError> {
     let s = find_series(k, &req.series).await?;
     let data = tools::collect(k, None, Some(&s.id))
@@ -857,8 +829,6 @@ mod tests {
                "number": 0, "size": n, "numberOfElements": n, "first": true, "empty": n == 0})
     }
 
-    /// Saga holds #1, #3 (Komga numbers it 2) and two copies of #4; Avengers
-    /// holds `022` with a trailing year Komga sorted as #1.
     fn books() -> Vec<Value> {
         vec![
             book("B1", "S1", "Saga (2012)", "Saga 001 (2012).cbz", "1"),
@@ -1046,7 +1016,6 @@ mod tests {
             .unwrap()
         });
         assert_eq!(got.len(), 1);
-        // Komga's own numbers (1, 2, 4) would report #3 missing.
         assert_eq!(
             got[0].missing,
             [plugin_toolkit::media::NumberRange { from: 2, to: 2 }]
@@ -1132,6 +1101,7 @@ mod tests {
                 id: String::new(),
                 name: name.into(),
                 kind: CollectionKind::Readlist,
+                rule: None,
                 items,
             },
             dry_run,
@@ -1211,7 +1181,6 @@ mod tests {
         });
         assert!(writes(&calls).is_empty(), "{calls:?}");
         serve(|| {
-            // The stub never takes the write, so the read-back must fail it.
             let e = block(metadata_set(&komga(), &set("Skybound", false))).unwrap_err();
             assert!(e.to_string().contains("did not take"), "{e}");
             let bad = MetadataSet {

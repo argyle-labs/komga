@@ -2,7 +2,7 @@ use plugin_toolkit::prelude::*;
 
 use crate::komga_api::types;
 
-#[orca_struct(eq)]
+#[orca::object(eq)]
 pub struct SeriesMetadataView {
     pub title: String,
     pub title_sort: String,

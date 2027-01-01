@@ -1,10 +1,3 @@
-//! Generate the typed Komga client from the vendored OpenAPI spec.
-//!
-//! Komga publishes OpenAPI 3.1; the toolkit pipeline lowers it to 3.0 before
-//! progenitor runs, so `specs/komga.openapi.json` stays the upstream document.
-//! Only the paths in `src/operations.rs` are generated: the whole spec
-//! overflows the stack in progenitor, and the plugin uses a small subset.
-//! Refresh the spec with `scripts/refresh-spec.sh`.
 
 #[allow(dead_code)]
 #[path = "src/operations.rs"]
